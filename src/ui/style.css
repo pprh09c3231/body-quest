@@ -104,3 +104,33 @@ button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .tp-reward { animation-name: none; }
 }
+
+.sphere-board { display: grid; gap: .5rem; }
+.sphere-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.sphere-tools h2 { margin-right: auto; }
+.sphere-content { display: grid; grid-template-columns: minmax(0, 2fr) minmax(11.5rem, 1fr); gap: .5rem; }
+.sphere-map { width: 100%; height: max(12rem, 57dvh); touch-action: none; user-select: none; background: #141f29; border: 1px solid #485561; border-radius: .5rem; }
+.sphere-edges { stroke: #617885; stroke-width: 1.2; }
+.sphere-route { fill: none; stroke: #f5e199; stroke-width: 2.8; pointer-events: none; }
+.sphere-node { fill: #87a4ba; stroke: #17222d; stroke-width: 1; }
+.sphere-node.skill, .sphere-node.passive, .sphere-node.resistance { fill: #bf9ed2; }
+.sphere-node.blank { fill: #344553; stroke: #a4bbc1; }
+.sphere-node.lock { fill: #c38277; }
+.sphere-node.visited, .sphere-node.unlocked { stroke: #afdbbf; stroke-width: 1.75; }
+.sphere-node.activated { fill: #f5e199; }
+.sphere-selection { fill: none; stroke: #f5e199; stroke-width: 1.7; }
+.sphere-current { fill: #fff2b4; stroke: #131923; }
+.sphere-region { fill: #dce6e8; font-size: 10px; pointer-events: none; }
+.sphere-details { display: grid; align-content: start; gap: .35rem; }
+.sphere-details h3 { margin: 0; }
+.sphere-details input, .sphere-details select, .sphere-tools select {
+  max-width: 100%;
+  min-height: 40px;
+  color: inherit;
+  background: #263845;
+  border: 1px solid #768f9a;
+  border-radius: .3rem;
+}
+.sphere-details input { width: 100%; }
+.sphere-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .2rem; font-size: .84rem; }
+.sphere-stats dt { color: #b9ccd1; }

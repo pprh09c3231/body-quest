@@ -3,6 +3,7 @@ import { initialBalances } from '../core/initial-state';
 import { openSaveRepository, type SaveRepository } from '../save/repository';
 import { parseBackup, type SaveData } from '../save/schema';
 import { Training, useTrainingDate } from './Training';
+import { SphereBoard } from './SphereBoard';
 
 const sections = ['運動', '冒険', '育成', '記録'] as const;
 type Section = typeof sections[number];
@@ -134,7 +135,17 @@ export function App() {
         return `達成を記録しました。+${earned} TP`;
       })}
     />}
-    {section !== '運動' && <div className="body">
+    {section === '育成' && (save ? <SphereBoard
+      growth={save.growth}
+      tp={tp}
+      busy={busy || !repository}
+      exit={() => setSection(undefined)}
+      apply={(action, cost) => void run(async (repo) => {
+        setSave(await repo.grow(action, cost));
+        return cost ? `育成データを保存しました。−${cost} TP` : '育成データを保存しました。';
+      })}
+    /> : <button onClick={() => setSection(undefined)}>ホームへ</button>)}
+    {section !== '運動' && section !== '育成' && <div className="body">
       <Preview />
       <section className="panel" aria-label="ホームメニュー">
         {section ? <>
@@ -147,7 +158,7 @@ export function App() {
       </section>
     </div>}
     <section className="storage" aria-label="セーブとバックアップ">
-      <div className="actions">
+      {section !== '育成' && <div className="actions">
         <button disabled={!repository || busy} onClick={() => void run(async (repo) => {
           setSave(await repo.save((current) => ({ ...current, savedAt: new Date().toISOString() })));
           return 'セーブしました。';
@@ -171,7 +182,7 @@ export function App() {
             return 'バックアップを復元しました。';
           });
         }} />
-      </div>
+      </div>}
       <p role="status">{message}</p>
     </section>
   </main>;

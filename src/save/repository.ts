@@ -1,5 +1,6 @@
 import { openDB, type DBSchema } from 'idb';
 import { completeExercise, today } from '../training/training';
+import { applyGrowth, type Action } from '../sphere/board';
 import { createInitialSave, parseBackup, validateSave, type SaveData } from './schema';
 
 const slot = 'latest';
@@ -64,6 +65,13 @@ export async function openSaveRepository(name = 'bodyquest') {
           training: [...current.training, entry],
         };
       });
+    },
+    grow(action: Action, cost: number) {
+      return write((current) => ({
+        ...current,
+        ...applyGrowth(current.growth, current.tp, action, cost),
+        savedAt: new Date().toISOString(),
+      }));
     },
     async load() {
       const history = await db.get(store, slot);

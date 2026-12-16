@@ -1,0 +1,135 @@
+[
+  {
+    "id": "attacker",
+    "name": "アタッカー",
+    "base": {
+      "hp": 100,
+      "mp": 15,
+      "atk": 25,
+      "def": 10,
+      "int": 8,
+      "spd": 12,
+      "hit": 95,
+      "crt": 10
+    },
+    "initialSkill": {
+      "id": "heavy-strike",
+      "name": "強撃"
+    },
+    "initial": true
+  },
+  {
+    "id": "tank",
+    "name": "タンク",
+    "base": {
+      "hp": 150,
+      "mp": 10,
+      "atk": 15,
+      "def": 25,
+      "int": 8,
+      "spd": 6,
+      "hit": 95,
+      "crt": 3
+    },
+    "initialSkill": {
+      "id": "defense-up",
+      "name": "防御強化"
+    },
+    "initial": true
+  },
+  {
+    "id": "fighter",
+    "name": "ファイター",
+    "base": {
+      "hp": 130,
+      "mp": 15,
+      "atk": 20,
+      "def": 15,
+      "int": 8,
+      "spd": 15,
+      "hit": 95,
+      "crt": 5
+    },
+    "initialSkill": {
+      "id": "straight-punch",
+      "name": "正拳突き"
+    },
+    "initial": false
+  },
+  {
+    "id": "mage",
+    "name": "魔法使い",
+    "base": {
+      "hp": 70,
+      "mp": 30,
+      "atk": 8,
+      "def": 5,
+      "int": 25,
+      "spd": 10,
+      "hit": 95,
+      "crt": 5
+    },
+    "initialSkill": {
+      "id": "fire",
+      "name": "ファイア"
+    },
+    "initial": false
+  },
+  {
+    "id": "healer",
+    "name": "ヒーラー",
+    "base": {
+      "hp": 90,
+      "mp": 30,
+      "atk": 8,
+      "def": 8,
+      "int": 22,
+      "spd": 10,
+      "hit": 95,
+      "crt": 3
+    },
+    "initialSkill": {
+      "id": "heal",
+      "name": "ヒール"
+    },
+    "initial": true
+  },
+  {
+    "id": "supporter",
+    "name": "サポーター",
+    "base": {
+      "hp": 90,
+      "mp": 25,
+      "atk": 10,
+      "def": 10,
+      "int": 15,
+      "spd": 20,
+      "hit": 100,
+      "crt": 5
+    },
+    "initialSkill": {
+      "id": "attack-up",
+      "name": "攻撃強化"
+    },
+    "initial": false
+  },
+  {
+    "id": "all-rounder",
+    "name": "オールラウンダー",
+    "base": {
+      "hp": 110,
+      "mp": 20,
+      "atk": 17,
+      "def": 13,
+      "int": 15,
+      "spd": 12,
+      "hit": 95,
+      "crt": 5
+    },
+    "initialSkill": {
+      "id": "magic-sword",
+      "name": "魔法剣"
+    },
+    "initial": false
+  }
+]
