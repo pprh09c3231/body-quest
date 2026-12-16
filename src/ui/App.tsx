@@ -1,0 +1,151 @@
+import { useEffect, useRef, useState } from 'react';
+import { initialBalances } from '../core/initial-state';
+import { openSaveRepository, type SaveRepository } from '../save/repository';
+import { parseBackup, type SaveData } from '../save/schema';
+
+const sections = ['運動', '冒険', '育成', '記録'] as const;
+type Section = typeof sections[number];
+
+function Preview() {
+  const parent = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let dispose: (() => void) | undefined;
+    let cancelled = false;
+    void import('../scenes/preview').then(({ mountPreview }) => {
+      if (cancelled || !parent.current) return;
+      const game = mountPreview(parent.current);
+      dispose = () => game.destroy(true);
+    }).catch((error: unknown) => console.error('仮シーンを表示できませんでした。', error));
+    return () => {
+      cancelled = true;
+      dispose?.();
+    };
+  }, []);
+
+  return <figure className="preview">
+    <div className="canvas" ref={parent} aria-hidden="true" />
+    <figcaption>描画プレビュー（仮素材）</figcaption>
+  </figure>;
+}
+
+function downloadBackup(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'bodyquest-backup.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function App() {
+  const [section, setSection] = useState<Section>();
+  const [landscape, setLandscape] = useState(() => matchMedia('(orientation: landscape)').matches);
+  const [repository, setRepository] = useState<SaveRepository>();
+  const [save, setSave] = useState<SaveData>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('セーブを読み込んでいます。');
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const media = matchMedia('(orientation: landscape)');
+    const update = () => setLandscape(media.matches);
+    media.addEventListener('change', update);
+    update();
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let opened: SaveRepository | undefined;
+    void (async () => {
+      try {
+        opened = await openSaveRepository();
+        if (cancelled) {
+          opened.close();
+          return;
+        }
+        const current = await opened.initialize();
+        if (cancelled) return;
+        setRepository(opened);
+        setSave(current);
+        setMessage('セーブを読み込みました。');
+      } catch {
+        opened?.close();
+        if (!cancelled) setMessage('セーブを開けませんでした。ページを開き直してください。');
+      }
+    })();
+    return () => {
+      cancelled = true;
+      opened?.close();
+    };
+  }, []);
+
+  async function run(operation: (repo: SaveRepository) => Promise<string>) {
+    if (!repository || busy) return;
+    setBusy(true);
+    try {
+      setMessage(await operation(repository));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'セーブ操作に失敗しました。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const { tp, gold } = save ?? initialBalances;
+
+  if (!landscape) return <main className="rotate">
+    <h1>BodyQuest</h1>
+    <p>端末を横向きにしてください。</p>
+  </main>;
+
+  return <main className="shell">
+    <header className="masthead">
+      <h1>BodyQuest</h1>
+      <dl className="balances">
+        <div><dt>TP</dt><dd>{tp.toLocaleString('ja-JP')}</dd></div>
+        <div><dt>G</dt><dd>{gold.toLocaleString('ja-JP')}</dd></div>
+      </dl>
+    </header>
+    <div className="body">
+      <Preview />
+      <section className="panel" aria-label="ホームメニュー">
+        {section ? <>
+          <h2>{section}</h2>
+          <p>この画面は未実装です。</p>
+          <button onClick={() => setSection(undefined)}>ホームへ</button>
+        </> : <nav aria-label="ホーム">
+          {sections.map((entry) => <button key={entry} onClick={() => setSection(entry)}>{entry}</button>)}
+        </nav>}
+      </section>
+    </div>
+    <section className="storage" aria-label="セーブとバックアップ">
+      <div className="actions">
+        <button disabled={!repository || busy} onClick={() => void run(async (repo) => {
+          setSave(await repo.save((current) => ({ ...current, savedAt: new Date().toISOString() })));
+          return 'セーブしました。';
+        })}>保存</button>
+        <button disabled={!repository || busy} onClick={() => void run(async (repo) => {
+          downloadBackup(await repo.exportBackup());
+          return 'バックアップを出力しました。';
+        })}>JSON 出力</button>
+        <button disabled={!repository || busy} onClick={() => fileInput.current?.click()}>JSON 復元</button>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          void run(async (repo) => {
+            const content = await file.text();
+            parseBackup(content);
+            if (!window.confirm('選択したバックアップで現在のセーブを置き換えますか？')) {
+              return '復元を取り消しました。';
+            }
+            setSave(await repo.restoreBackup(content));
+            return 'バックアップを復元しました。';
+          });
+        }} />
+      </div>
+      <p role="status">{message}</p>
+    </section>
+  </main>;
+}

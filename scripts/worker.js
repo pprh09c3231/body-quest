@@ -1,24 +1,15 @@
 const scope = self.registration.scope;
 const cachePrefix = `bodyquest:${scope}:`;
-const cacheName = `${cachePrefix}v1`;
-const startUrl = new URL('./', scope).href;
-const shell = [
-  './',
-  './index.html',
-  './style.css',
-  './app.js',
-  './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
-].map((path) => new URL(path, scope).href);
+const cacheName = cachePrefix + (/* version */ null);
+const files = /* precache */ [];
+const precache = new Set(files.map((file) => new URL(file, scope).href));
+const index = new URL('index.html', scope).href;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(cacheName).then((cache) =>
-      cache.addAll(shell.map((url) => new Request(url, { cache: 'reload' })))
-    )
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll([...precache].map((url) => new Request(url, { cache: 'reload' })));
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -33,13 +24,14 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  if (request.method !== 'GET') return;
   const url = new URL(request.url);
   url.search = '';
-  if (request.method !== 'GET' || !shell.includes(url.href)) return;
+  const key = request.mode === 'navigate' && url.href === scope ? index : url.href;
+  if (!precache.has(key)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const cacheKey = request.mode === 'navigate' ? startUrl : url.href;
-    return (await cache.match(cacheKey)) ?? fetch(request);
+    return (await cache.match(key)) ?? fetch(request);
   })());
 });
