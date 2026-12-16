@@ -44,6 +44,7 @@ export function App() {
   const [repository, setRepository] = useState<SaveRepository>();
   const [save, setSave] = useState<SaveData>();
   const [busy, setBusy] = useState(false);
+  const [reward, setReward] = useState<{ id: number; label: string }>();
   const [message, setMessage] = useState('セーブを読み込んでいます。');
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -93,6 +94,12 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    if (!reward) return;
+    const timeout = window.setTimeout(() => setReward(undefined), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [reward]);
+
   const date = useTrainingDate();
   const { tp, gold } = save ?? initialBalances;
 
@@ -102,6 +109,7 @@ export function App() {
   </main>;
 
   return <main className="shell">
+    {reward && <div key={reward.id} className="tp-reward" aria-hidden="true">{reward.label}</div>}
     <header className="masthead">
       <h1>BodyQuest</h1>
       <dl className="balances">
@@ -118,7 +126,11 @@ export function App() {
       complete={(day, id) => void run(async (repo) => {
         const next = await repo.recordExercise(day, id);
         setSave(next);
-        const earned = next.training.at(-1)!.earnedCents / 100;
+        const earned = (next.training.at(-1)!.earnedCents / 100).toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+        setReward((previous) => ({
+          id: (previous?.id ?? 0) + 1,
+          label: `TP+${earned}！`,
+        }));
         return `達成を記録しました。+${earned} TP`;
       })}
     />}

@@ -79,3 +79,28 @@ button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
 .exercise-guide p { font-size: .88rem; }
 .training button[aria-pressed="true"] { border-color: #ffe39a; }
 .training select { min-height: 44px; color: inherit; background: #28323c; border: 1px solid #769487; border-radius: .35rem; }
+
+.tp-reward {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+  color: #ffe39a;
+  font-size: clamp(2.5rem, 8vmin, 4rem);
+  font-weight: 800;
+  text-shadow: 0 2px 3px #131923, 0 0 1rem #131923, 0 0 2rem #131923;
+  animation: tp-reward 1800ms ease-out both;
+}
+
+@keyframes tp-reward {
+  0% { opacity: 0; transform: translateY(.35em); }
+  16%, 73% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-.24em); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-reward { animation-name: none; }
+}
