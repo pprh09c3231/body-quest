@@ -68,3 +68,14 @@ button {
 }
 button:disabled { opacity: .65; cursor: default; }
 button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
+
+.training { display: grid; gap: .5rem; }
+.training-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.training-content { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); gap: .75rem; }
+.exercise-art { display: grid; align-content: center; padding: .35rem; background: #1b2630; border-radius: .5rem; }
+.exercise-art svg { width: 100%; height: clamp(5rem, 28vh, 12rem); }
+.exercise-guide { display: grid; align-content: center; gap: .25rem; }
+.exercise-guide h3 { margin: 0; }
+.exercise-guide p { font-size: .88rem; }
+.training button[aria-pressed="true"] { border-color: #ffe39a; }
+.training select { min-height: 44px; color: inherit; background: #28323c; border: 1px solid #769487; border-radius: .35rem; }

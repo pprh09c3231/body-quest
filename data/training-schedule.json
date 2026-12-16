@@ -1,0 +1,30 @@
+{
+  "monday": [
+    "wall-push-up",
+    "crunch",
+    "plank"
+  ],
+  "tuesday": [
+    "squat",
+    "calf-raise",
+    "hip-lift"
+  ],
+  "wednesday": [
+    "stretch"
+  ],
+  "thursday": [
+    "bird-dog",
+    "plank"
+  ],
+  "friday": [
+    "wall-push-up",
+    "squat",
+    "stretch"
+  ],
+  "saturday": [
+    "walk"
+  ],
+  "sunday": [
+    "stretch"
+  ]
+}

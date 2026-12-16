@@ -1,0 +1,184 @@
+{
+  "exercises": [
+    {
+      "id": "wall-push-up",
+      "name": "壁腕立て",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "knee-push-up",
+      "name": "膝つき腕立て",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "push-up",
+      "name": "腕立て",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "crunch",
+      "name": "クランチ",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "leg-raise",
+      "name": "レッグレイズ",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "plank",
+      "name": "プランク",
+      "level1": {
+        "amount": 10,
+        "unit": "seconds",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "side-plank",
+      "name": "サイドプランク",
+      "level1": {
+        "amount": 5,
+        "unit": "seconds",
+        "perSide": true,
+        "tp": 1
+      }
+    },
+    {
+      "id": "squat",
+      "name": "スクワット",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "lunge",
+      "name": "ランジ",
+      "level1": {
+        "amount": 3,
+        "unit": "reps",
+        "perSide": true,
+        "tp": 1
+      }
+    },
+    {
+      "id": "calf-raise",
+      "name": "カーフレイズ",
+      "level1": {
+        "amount": 10,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "back-extension",
+      "name": "背筋",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "bird-dog",
+      "name": "バードドッグ",
+      "level1": {
+        "amount": 3,
+        "unit": "reps",
+        "perSide": true,
+        "tp": 1
+      }
+    },
+    {
+      "id": "hip-lift",
+      "name": "ヒップリフト",
+      "level1": {
+        "amount": 5,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "no-jump-burpee",
+      "name": "ジャンプなしバーピー",
+      "level1": {
+        "amount": 3,
+        "unit": "reps",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "walk",
+      "name": "歩行",
+      "level1": {
+        "amount": 300,
+        "unit": "seconds",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "jog",
+      "name": "ジョグ",
+      "level1": {
+        "amount": 120,
+        "unit": "seconds",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "jump-rope",
+      "name": "縄跳び",
+      "level1": {
+        "amount": 30,
+        "unit": "seconds",
+        "perSide": false,
+        "tp": 1
+      }
+    },
+    {
+      "id": "stretch",
+      "name": "ストレッチ",
+      "level1": {
+        "amount": 120,
+        "unit": "seconds",
+        "perSide": false,
+        "tp": 1
+      }
+    }
+  ]
+}

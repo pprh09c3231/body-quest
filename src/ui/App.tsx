@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { initialBalances } from '../core/initial-state';
 import { openSaveRepository, type SaveRepository } from '../save/repository';
 import { parseBackup, type SaveData } from '../save/schema';
+import { Training, useTrainingDate } from './Training';
 
 const sections = ['運動', '冒険', '育成', '記録'] as const;
 type Section = typeof sections[number];
@@ -92,6 +93,7 @@ export function App() {
     }
   }
 
+  const date = useTrainingDate();
   const { tp, gold } = save ?? initialBalances;
 
   if (!landscape) return <main className="rotate">
@@ -107,7 +109,20 @@ export function App() {
         <div><dt>G</dt><dd>{gold.toLocaleString('ja-JP')}</dd></div>
       </dl>
     </header>
-    <div className="body">
+    {section === '運動' && <Training
+      key={date}
+      date={date}
+      history={save?.training ?? []}
+      busy={busy || !repository}
+      exit={() => setSection(undefined)}
+      complete={(day, id) => void run(async (repo) => {
+        const next = await repo.recordExercise(day, id);
+        setSave(next);
+        const earned = next.training.at(-1)!.earnedCents / 100;
+        return `達成を記録しました。+${earned} TP`;
+      })}
+    />}
+    {section !== '運動' && <div className="body">
       <Preview />
       <section className="panel" aria-label="ホームメニュー">
         {section ? <>
@@ -118,7 +133,7 @@ export function App() {
           {sections.map((entry) => <button key={entry} onClick={() => setSection(entry)}>{entry}</button>)}
         </nav>}
       </section>
-    </div>
+    </div>}
     <section className="storage" aria-label="セーブとバックアップ">
       <div className="actions">
         <button disabled={!repository || busy} onClick={() => void run(async (repo) => {

@@ -1,4 +1,5 @@
 import { openDB, type DBSchema } from 'idb';
+import { completeExercise, today } from '../training/training';
 import { createInitialSave, parseBackup, validateSave, type SaveData } from './schema';
 
 const slot = 'latest';
@@ -6,8 +7,8 @@ const recoveryLimit = 3;
 const store = 'saves';
 
 interface SaveHistory {
-  current: SaveData;
-  recovery: SaveData[];
+  current: { schemaVersion: number };
+  recovery: unknown[];
 }
 
 interface SaveDatabase extends DBSchema {
@@ -29,12 +30,12 @@ export async function openSaveRepository(name = 'bodyquest') {
     try {
       const history = await tx.store.get(slot);
       const current = history ? validateSave(history.current) : createInitialSave();
-      if (history && initializeOnly) {
+      if (history && initializeOnly && history.current.schemaVersion === current.schemaVersion) {
         await tx.done;
         return current;
       }
       const next = validateSave(update(current));
-      const recovery = history ? [current, ...history.recovery].slice(0, recoveryLimit) : [];
+      const recovery = history ? [history.current, ...history.recovery].slice(0, recoveryLimit) : [];
       await tx.store.put({ current: next, recovery }, slot);
       await tx.done;
       return next;
@@ -52,6 +53,18 @@ export async function openSaveRepository(name = 'bodyquest') {
   return {
     initialize: () => write((current) => current, true),
     save: write,
+    recordExercise(date: string, exerciseId: string, now = new Date()) {
+      return write((current) => {
+        if (date !== today(now)) throw new Error('日付が変わりました。今日のメニューを確認してください。');
+        const entry = completeExercise(current.training, date, exerciseId);
+        return {
+          ...current,
+          tp: (Math.round(current.tp * 100) + entry.earnedCents) / 100,
+          savedAt: now.toISOString(),
+          training: [...current.training, entry],
+        };
+      });
+    },
     async load() {
       const history = await db.get(store, slot);
       return history ? validateSave(history.current) : undefined;

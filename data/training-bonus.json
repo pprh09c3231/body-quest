@@ -1,0 +1,65 @@
+{
+  "dailyFullCompletion": 2,
+  "weekly": [
+    {
+      "completionPercent": 80,
+      "tp": 5
+    },
+    {
+      "completionPercent": 100,
+      "tp": 10
+    }
+  ],
+  "milestones": [
+    {
+      "days": 0,
+      "multiplier": 1,
+      "tp": 0
+    },
+    {
+      "days": 7,
+      "multiplier": 1.1,
+      "tp": 10
+    },
+    {
+      "days": 14,
+      "multiplier": 1.2,
+      "tp": 20
+    },
+    {
+      "days": 30,
+      "multiplier": 1.5,
+      "tp": 50
+    },
+    {
+      "days": 60,
+      "multiplier": 1.75,
+      "tp": 100
+    },
+    {
+      "days": 90,
+      "multiplier": 2,
+      "tp": 150
+    },
+    {
+      "days": 180,
+      "multiplier": 2.5,
+      "tp": 300
+    },
+    {
+      "days": 365,
+      "multiplier": 3,
+      "tp": 500
+    },
+    {
+      "days": 730,
+      "multiplier": 4,
+      "tp": 1000
+    },
+    {
+      "days": 1095,
+      "multiplier": 5,
+      "tp": 1500
+    }
+  ]
+}
