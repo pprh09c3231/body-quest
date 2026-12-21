@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createGrowth, memberStats } from '../sphere/board';
 import { characterTypes } from '../sphere/stats';
 import { equipment, gearStats, items, product, slots, sphereItems, type Category, type Slot } from '../inventory/catalog';
-import { applyMarket, createInventory, equippedCount, grantPracticeDrops, totalStats, type Market, type MarketAction } from '../inventory/store';
+import { applyMarket, createInventory, equipChoice, equippedCount, grantPracticeDrops, totalStats, type Market, type MarketAction } from '../inventory/store';
 
 const slotLabels: Record<Slot, string> = { weapon: '武器', shield: '盾', body: '体防具', accessory: 'アクセサリー' };
 const categories = { equipment: '装備', item: '道具', sphere: 'スフィア' };
@@ -21,6 +21,7 @@ export function MarketPanel({ real, busy, save, exit }: {
   const [category, setCategory] = useState<Category>('equipment');
   const [memberId, setMemberId] = useState('attacker');
   const [itemId, setItemId] = useState('');
+  const [equipId, setEquipId] = useState('');
   const [slot, setSlot] = useState<Slot>('weapon');
   const [quantity, setQuantity] = useState(1);
   const [filter, setFilter] = useState('');
@@ -40,7 +41,12 @@ export function MarketPanel({ real, busy, save, exit }: {
     if (!debug) { save(action); return; }
     try {
       setDebug(applyMarket(debug, action));
-      setMessage('デバッグデータを更新しました。');
+      if (action.kind === 'equip') {
+        const before = debug.inventory.loadouts[action.memberId]?.[action.slot];
+        const id = action.id ?? before;
+        const name = equipment.get(id ?? '')?.name ?? slotLabels[action.slot];
+        setMessage(name + (action.id ? 'を装備しました。' : 'を外しました。'));
+      } else setMessage('デバッグデータを更新しました。');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '操作できませんでした。');
     }
@@ -81,7 +87,12 @@ export function MarketPanel({ real, busy, save, exit }: {
   const selected = sorted.includes(itemId) ? itemId : sorted[0];
   const price = selected ? product(category, selected) : undefined;
   const equipOptions = [...equipment.values()].filter((item) => item.slot === slot && market.inventory.equipment[item.id]);
-  const proposed = equipOptions.find(({ id }) => id === itemId);
+  const choices = equipOptions.map((entry) => ({ ...entry, ...equipChoice(market.inventory, memberId, slot, entry.id) }));
+  const available = choices.filter(({ reason }) => !reason);
+  const proposed = available.find(({ id }) => id === equipId) ?? available[0];
+  const unavailable = !equipOptions.length ? 'この枠に使える装備を持っていません。'
+    : choices.find(({ reason }) => reason?.includes('盾'))?.reason
+      ?? '空いている装備がありません。他のキャラから外すか、店で購入できます。';
   const comparisonGear = proposed && { ...gear, [slot]: proposed.id };
   if (comparisonGear && (proposed?.weaponClass === 'two-handed-sword' || proposed?.weaponClass === 'fists')) delete comparisonGear.shield;
   const comparison = comparisonGear ? gearStats(memberStats(memberId, market.growth), comparisonGear) : undefined;
@@ -121,17 +132,23 @@ export function MarketPanel({ real, busy, save, exit }: {
         <label>キャラ <select value={memberId} onChange={(event) => setMemberId(event.currentTarget.value)}>
           {characterTypes.filter(({ id }) => market.growth.members[id]).map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
         </select></label>
-        <label>装備枠 <select value={slot} onChange={(event) => { setSlot(event.currentTarget.value as Slot); setItemId(''); }}>
+        <label>装備枠 <select value={slot} onChange={(event) => { setSlot(event.currentTarget.value as Slot); setEquipId(''); }}>
           {slots.map((key) => <option value={key} key={key}>{slotLabels[key]}</option>)}
         </select></label>
-        <label>候補 <select value={proposed?.id ?? ''} onChange={(event) => setItemId(event.currentTarget.value)}>
-          <option value="">選択</option>
-          {equipOptions.map(({ id, name, rarity }) => <option key={id} value={id}>★{rarity} {name}</option>)}
+        <label>候補 <select value={proposed?.id ?? ''} onChange={(event) => setEquipId(event.currentTarget.value)}>
+          {!proposed && <option value="">装備できる候補なし</option>}
+          {choices.map(({ id, name, rarity, reason, free }) => <option key={id} value={id} disabled={Boolean(reason)}>
+            ★{rarity} {name}（{reason ? reason === '装備中' ? '装備中' : free ? '同時装備不可' : '空きなし' : '空き' + free}）
+          </option>)}
         </select></label>
         <button disabled={!proposed || (busy && !debug)}
-          onClick={() => send({ kind: 'equip', memberId, slot, id: proposed?.id }, `${proposed?.name}を装備しますか？`)}>装備する</button>
-        <button disabled={!gear[slot] || (busy && !debug)} onClick={() => send({ kind: 'equip', memberId, slot })}>外す</button>
+          onClick={() => { if (proposed) send({ kind: 'equip', memberId, slot, id: proposed.id }); }}>装備する</button>
+        <button disabled={!gear[slot] || (busy && !debug)} onClick={() => {
+          setEquipId(gear[slot] ?? '');
+          send({ kind: 'equip', memberId, slot });
+        }}>外す</button>
       </div>
+      {!proposed && <p>{unavailable}</p>}
       <p>{slots.map((key) => `${slotLabels[key]} ${equipment.get(gear[key] ?? '')?.name ?? '空き'}`).join('・')}</p>
       <p>{Object.entries(stats).map(([key, current]) => {
         const next = comparison?.[key as keyof typeof stats];

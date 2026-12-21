@@ -85,21 +85,28 @@ function sell(market: Market, category: Category, id: string, quantity: number) 
   market.inventory.buyback = [{ serial: market.inventory.saleSerial, category, id, quantity, unitPrice: sale.sell }, ...market.inventory.buyback].slice(0, economyRules.buybackLimit);
 }
 
+export function equipChoice(inventory: Inventory, memberId: string, slot: Slot, id: string) {
+  const gear = inventory.loadouts[memberId];
+  const entry = equipment.get(id);
+  const free = Math.max(0, (inventory.equipment[id] ?? 0) - equippedCount(inventory, id));
+  let reason: string | undefined;
+  if (!gear || entry?.slot !== slot) reason = '装備先が違います。';
+  else if (gear[slot] === id) reason = '装備中';
+  else if (slot === 'shield' && !canUseShield(equipment.get(gear.weapon ?? '')?.weaponClass)) {
+    reason = 'この武器と盾は同時に装備できません。';
+  } else if (!free) reason = '空いている装備がありません。';
+  return { free, reason };
+}
+
 function equip(market: Market, memberId: string, slot: Slot, id?: string) {
   const loadout = market.inventory.loadouts[memberId];
   if (!loadout || !slots.includes(slot)) throw new Error('装備先が見つかりません。');
   if (!id) { delete loadout[slot]; return; }
-  const entry = equipment.get(id);
-  if (entry?.slot !== slot) throw new Error('装備枠が異なります。');
   if (loadout[slot] === id) return;
-  if ((market.inventory.equipment[id] ?? 0) <= equippedCount(market.inventory, id)) {
-    throw new Error('空いている装備がありません。');
-  }
-  if (slot === 'shield' && !canUseShield(equipment.get(loadout.weapon ?? '')?.weaponClass)) {
-    throw new Error('この武器と盾は同時に装備できません。');
-  }
+  const { reason } = equipChoice(market.inventory, memberId, slot, id);
+  if (reason) throw new Error(reason);
   loadout[slot] = id;
-  if (slot === 'weapon' && !canUseShield(entry.weaponClass)) delete loadout.shield;
+  if (slot === 'weapon' && !canUseShield(equipment.get(id)?.weaponClass)) delete loadout.shield;
 }
 
 export function applyMarket(source: Market, action: MarketAction): Market {
