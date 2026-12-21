@@ -1,7 +1,9 @@
 import monsters from '../../data/monsters.json';
 import { characterTypes, type Stats } from '../sphere/stats';
 import { memberStats, type Growth } from '../sphere/board';
-import { criticalChance, damage, escapeChance, heal, hitChance } from './mechanics';
+import { escapeChance } from './mechanics';
+import { afterAction, canUseSkill, skillCost, effectiveStats, executeAttack, learnedSkills, overrideAction, roundEnd, skillCatalog, useSkill, type Effect } from './advanced';
+import type { Element } from './elements';
 import { orderRound } from './turn-order';
 
 export const opponent = monsters[0]!;
@@ -15,6 +17,7 @@ export const scenarios = {
   lowHp: '味方瀕死・敗北検証',
   lowMp: 'MP不足',
   nearWin: '勝利直前',
+  advanced: '拡張スキル検証',
 } as const;
 export type Scenario = keyof typeof scenarios;
 type Result = 'ongoing' | 'victory' | 'defeat' | 'escaped';
@@ -27,6 +30,11 @@ export interface Fighter {
   mp: number;
   guarding: boolean;
   defenseTurns: number;
+  element?: Element;
+  learned?: string[];
+  effects?: Effect[];
+  used?: string[];
+  endured?: boolean;
 }
 export interface Battle {
   id: string;
@@ -40,9 +48,11 @@ export interface Battle {
   escapeFailures: number;
   result: Result;
   log: string[];
+  identified?: string[];
 }
 export type Command = { kind: 'attack' | 'heavy-strike' | 'heal'; target: string }
-  | { kind: 'guard' | 'defense-up' | 'escape' | 'enemy' };
+  | { kind: 'guard' | 'defense-up' | 'escape' | 'enemy' }
+  | { kind: 'skill'; id: string; target?: string; amount?: number };
 
 function draw(battle: Battle) {
   battle.rng = (Math.imul(battle.rng, 1664525) + 1013904223) >>> 0;
@@ -56,29 +66,54 @@ function note(battle: Battle, text: string) {
 function beginRound(battle: Battle) {
   battle.round++;
   battle.turn = 0;
-  battle.order = orderRound([...battle.allies, ...battle.enemies].map(({ id, hp, stats }) => ({
-    id, hp, speed: stats.spd,
+  const units = [...battle.allies, ...battle.enemies];
+  battle.order = orderRound(units.map((unit) => ({
+    id: unit.id, hp: unit.hp, speed: effectiveStats(unit).spd,
   })), (limit) => Math.floor(draw(battle) * limit));
+  const priority = new Set(units.filter((unit) => unit.effects?.some(({ id }) => id === 'quick')).map(({ id }) => id));
+  battle.order = [...battle.order.filter((id) => priority.has(id)), ...battle.order.filter((id) => !priority.has(id))];
+  for (const unit of units) unit.effects = unit.effects?.filter(({ id }) => id !== 'quick' && id !== 'revived') ?? [];
 }
 
 function fighter(id: string, name: string, stats: Stats, hp = stats.hp, mp = stats.mp): Fighter {
-  return { id, name, stats, hp, mp, guarding: false, defenseTurns: 0 };
+  return { id, name, stats, hp, mp, guarding: false, defenseTurns: 0, effects: [], learned: [], used: [], endured: false, element: 'none' };
 }
 
-export function startBattle(growth: Growth, id: string, seed: number, scenario: Scenario = 'standard'): Battle {
-  const allies = characterTypes.filter((character) => growth.members[character.id]).map(({ id: memberId, name }) => {
+export function startBattle(growth: Growth, id: string, seed: number, scenario: Scenario = 'standard',
+  debug: { type: string; defense: Element } = { type: 'mage', defense: 'water' }): Battle {
+  const allies: Fighter[] = characterTypes.filter((character) => growth.members[character.id]).map(({ id: memberId, name }) => {
     const { hp, mp } = growth.members[memberId]!;
-    return fighter(memberId, name, memberStats(memberId, growth),
-      scenario === 'lowHp' ? 1 : hp, scenario === 'lowMp' ? 0 : mp);
+    return { ...fighter(memberId, name, memberStats(memberId, growth),
+      scenario === 'lowHp' ? 1 : hp, scenario === 'lowMp' ? 0 : mp), learned: learnedSkills(growth, memberId) };
   });
+  if (scenario === 'advanced') {
+    const type = characterTypes.find(({ id }) => id === debug.type) ?? characterTypes[0]!;
+    const stats = { ...type.base, hp: 160, mp: 300, spd: 30 };
+    const unit = fighter(type.id, type.name, stats, 130);
+    unit.learned = [...skillCatalog.values()].filter(({ characterType }) => debug.type === 'all' || characterType === type.id).map(({ id }) => id);
+    const existing = allies.findIndex(({ id }) => id === type.id);
+    if (existing >= 0) allies[existing] = unit;
+    else allies.unshift(unit);
+  }
   if (!allies.some(({ hp }) => hp > 0)) throw new Error('戦闘できる味方がいません。');
   const battle: Battle = {
     id, revision: 0, allies,
     enemies: [fighter(opponent.id, opponent.name,
       scenario === 'lowHp' ? { ...opponent.stats, atk: 45 } : opponent.stats,
       scenario === 'nearWin' ? 1 : opponent.stats.hp)],
-    order: [], round: 0, turn: 0, rng: seed >>> 0, escapeFailures: 0, result: 'ongoing', log: ['戦闘開始'],
+    order: [], round: 0, turn: 0, rng: seed >>> 0, escapeFailures: 0, result: 'ongoing', log: ['戦闘開始'], identified: [],
   };
+  if (scenario === 'advanced') {
+    const target = battle.enemies[0]!;
+    target.element = debug.defense;
+    target.stats = { ...target.stats, hp: 320 };
+    target.hp = target.stats.hp;
+    battle.enemies.push(fighter('debug-minion', '練習ミニスライム（仮）', { ...opponent.stats, hp: 90 }));
+    if (debug.type === 'healer' || debug.type === 'all') {
+      const activeId = debug.type === 'all' ? 'attacker' : debug.type;
+      allies.find((ally) => ally.id !== activeId)!.hp = 0;
+    }
+  }
   beginRound(battle);
   return battle;
 }
@@ -88,21 +123,9 @@ export function currentFighter(battle: Battle) {
   return [...battle.allies, ...battle.enemies].find(({ id }) => id === battle.order[battle.turn]);
 }
 
-function attack(battle: Battle, attacker: Fighter, target: Fighter, power: number) {
-  if (draw(battle) * 100 >= hitChance(attacker.stats, target.stats)) {
-    note(battle, `${attacker.name} → ${target.name}：MISS`);
-    return;
-  }
-  const critical = draw(battle) * 100 < criticalChance(attacker.stats);
-  const stats = target.defenseTurns > 0 ? { ...target.stats, def: target.stats.def * 1.2 } : target.stats;
-  const amount = damage(attacker.stats, stats, { type: 'physical', power, critical, guarding: target.guarding });
-  target.hp = Math.max(0, target.hp - amount);
-  note(battle, `${attacker.name} → ${target.name}：${amount} ダメージ${critical ? '（会心）' : ''}`);
-}
-
 function averageSpeed(group: Fighter[]) {
   const alive = group.filter(({ hp }) => hp > 0);
-  return alive.reduce((sum, unit) => sum + unit.stats.spd, 0) / alive.length;
+  return alive.reduce((sum, unit) => sum + effectiveStats(unit).spd, 0) / alive.length;
 }
 
 function targetFrom(group: Fighter[], id: string) {
@@ -117,13 +140,20 @@ export function act(source: Battle, command: Command): Battle {
   if (!actor) throw new Error('行動できる戦闘がありません。');
   const enemy = battle.enemies.includes(actor);
   if (enemy !== (command.kind === 'enemy')) throw new Error('現在の行動順を確認してください。');
+  const prior = [...(actor.effects ?? [])];
   actor.guarding = false;
+  const roll = () => draw(battle);
+  const log = (line: string) => note(battle, line);
+  const basic = { mp: 0, target: 'enemy', power: 1 } as const;
+  let free = false;
 
-  if (command.kind === 'enemy') {
+  if (overrideAction(battle, actor, roll, log)) {
+    // Incapacitation or confusion consumes this action opportunity.
+  } else if (command.kind === 'enemy') {
     const alive = battle.allies.filter(({ hp }) => hp > 0);
-    attack(battle, actor, alive[Math.floor(draw(battle) * alive.length)]!, 1);
+    executeAttack(battle, actor, [alive[Math.floor(draw(battle) * alive.length)]!], basic, roll, log, true);
   } else if (command.kind === 'attack') {
-    attack(battle, actor, targetFrom(battle.enemies, command.target), 1);
+    executeAttack(battle, actor, [targetFrom(battle.enemies, command.target)], basic, roll, log, true);
   } else if (command.kind === 'guard') {
     actor.guarding = true;
     note(battle, `${actor.name}は防御した。`);
@@ -134,26 +164,21 @@ export function act(source: Battle, command: Command): Battle {
       battle.escapeFailures++;
       note(battle, '逃走に失敗した。');
     }
-  } else {
-    const skill = skills[actor.id as keyof typeof skills];
-    if (!skill || skill.kind !== command.kind) throw new Error('このスキルは使えません。');
-    if (actor.mp < skill.mp) throw new Error('MPが足りません。');
-    actor.mp -= skill.mp;
-    if (command.kind === 'heal') {
-      const target = targetFrom(battle.allies, command.target);
-      const amount = heal(actor.stats, target.stats, target.hp, 1);
-      target.hp += amount;
-      note(battle, `${target.name}のHPが ${amount} 回復した。`);
-    } else if (command.kind === 'heavy-strike') {
-      attack(battle, actor, targetFrom(battle.enemies, command.target), 1.5);
-    } else {
-      actor.defenseTurns = 3;
-      note(battle, `${actor.name}の防御力が上がった。`);
-    }
+  } else if (command.kind === 'defense-up' || (command.kind === 'skill' && command.id === 'defense-up')) {
+    if (!canUseSkill(actor, 'defense-up')) throw new Error('防御強化を使えません。');
+    actor.mp -= skillCost(actor, 'defense-up');
+    actor.defenseTurns = 3;
+    note(battle, `${actor.name}の防御力が上がった。`);
+  } else if (command.kind === 'skill') {
+    free = useSkill(battle, actor, command.id, command.target, roll, log, command.amount);
+  } else if ('target' in command) {
+    free = useSkill(battle, actor, command.kind, command.target, roll, log);
   }
 
-  if (actor.defenseTurns > 0 && command.kind !== 'defense-up') actor.defenseTurns--;
   battle.revision++;
+  if (free) return battle;
+  afterAction(actor, prior);
+  if (actor.defenseTurns > 0 && command.kind !== 'defense-up' && !(command.kind === 'skill' && command.id === 'defense-up')) actor.defenseTurns--;
   if (battle.result === 'ongoing') {
     if (battle.enemies.every(({ hp }) => hp === 0)) battle.result = 'victory';
     else if (battle.allies.every(({ hp }) => hp === 0)) battle.result = 'defeat';
@@ -162,13 +187,27 @@ export function act(source: Battle, command: Command): Battle {
     for (const unit of [...battle.allies, ...battle.enemies]) {
       unit.guarding = false;
       unit.defenseTurns = 0;
+      unit.effects = [];
     }
     return battle;
   }
 
-  const alive = new Set([...battle.allies, ...battle.enemies].filter(({ hp }) => hp > 0).map(({ id }) => id));
+  const alive = new Set([...battle.allies, ...battle.enemies].filter(({ hp, effects }) => hp > 0 && !effects?.some(({ id }) => id === 'revived')).map(({ id }) => id));
   battle.turn++;
   while (battle.turn < battle.order.length && !alive.has(battle.order[battle.turn]!)) battle.turn++;
-  if (battle.turn >= battle.order.length) beginRound(battle);
+  if (battle.turn >= battle.order.length) {
+    roundEnd(battle, log);
+    if (!battle.enemies.some(({ hp }) => hp)) battle.result = 'victory';
+    else if (!battle.allies.some(({ hp }) => hp)) battle.result = 'defeat';
+    if (battle.result === 'ongoing') beginRound(battle);
+    else {
+      battle.turn = battle.order.length - 1;
+      for (const unit of [...battle.allies, ...battle.enemies]) {
+        unit.guarding = false;
+        unit.defenseTurns = 0;
+        unit.effects = [];
+      }
+    }
+  }
   return battle;
 }

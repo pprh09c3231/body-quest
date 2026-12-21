@@ -49,7 +49,7 @@ it('migrates the stored v1 snapshot and records history and TP together across c
   repo = await openSaveRepository(name);
   const another = await openSaveRepository(name);
   try {
-    expect(await repo.initialize()).toMatchObject({ ...legacy, schemaVersion: 4, training: [] });
+    expect(await repo.initialize()).toMatchObject({ ...legacy, schemaVersion: 5, training: [] });
     const now = new Date(legacy.savedAt);
     const results = await Promise.allSettled([
       repo.recordExercise(week[0]!, 'wall-push-up', now),

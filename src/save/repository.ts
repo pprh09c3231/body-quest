@@ -81,7 +81,7 @@ export async function openSaveRepository(name = 'bodyquest') {
     beginBattle(id = crypto.randomUUID(), seed = Math.floor(Math.random() * 4294967296)) {
       return write((current) => {
         if (current.battle) throw new Error('すでに戦闘があります。');
-        return { ...current, battle: startBattle(current.growth, id, seed), savedAt: new Date().toISOString() };
+        return { ...current, battle: { ...startBattle(current.growth, id, seed), identified: current.identifiedEnemies }, savedAt: new Date().toISOString() };
       });
     },
     battleAction(id: string, revision: number, command: Command) {
@@ -90,7 +90,12 @@ export async function openSaveRepository(name = 'bodyquest') {
           throw new Error('戦闘状態が更新されています。開き直して確認してください。');
         }
         const battle = act(current.battle, command);
-        return { ...current, ...settleBattle(battle, current.growth, current.gold), battle, savedAt: new Date().toISOString() };
+        const battleHistory = battle.result === 'ongoing' ? current.battleHistory : [
+          { id: battle.id, outcome: battle.result, round: battle.round, log: battle.log },
+          ...current.battleHistory,
+        ].slice(0, 30);
+        return { ...current, ...settleBattle(battle, current.growth, current.gold), battle, battleHistory,
+          identifiedEnemies: battle.identified ?? current.identifiedEnemies, savedAt: new Date().toISOString() };
       });
     },
     closeBattle(id: string) {

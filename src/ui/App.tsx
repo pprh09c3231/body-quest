@@ -149,6 +149,7 @@ export function App() {
     /> : <button onClick={() => setSection(undefined)}>ホームへ</button>)}
     {section === '冒険' && <BattlePanel
       battle={save?.battle ?? null}
+      history={save?.battleHistory ?? []}
       busy={busy || !repository}
       exit={() => setSection(undefined)}
       begin={() => void run(async (repo) => {

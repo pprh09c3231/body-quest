@@ -2,6 +2,7 @@ import { goldLimit } from '../core/initial-state';
 import { memberStats, type Growth } from '../sphere/board';
 import { characterTypes } from '../sphere/stats';
 import { currentFighter, opponent, type Battle, type Fighter } from './battle';
+import { learnedSkills, skillRules, type Effect } from './advanced';
 
 function invalid(): never {
   throw new Error('戦闘データが正しくありません。');
@@ -17,17 +18,33 @@ function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): number
   return value;
 }
 
-function group(value: unknown, roster: Pick<Fighter, 'id' | 'name' | 'stats'>[]): Fighter[] {
+const effectIds = new Set(('atk def int spd hit crt poison burn paralysis freeze silence seal blind confusion quick focus fury cover taunt magicGuard guard wall allCover counter regen healUp double elementGuard powerUp revived').split(' '));
+function readEffects(value: unknown): Effect[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 45) return invalid();
+  return value.map((entry) => {
+    const { id, amount, duration, source } = record(entry);
+    if (typeof id !== 'string' || !effectIds.has(id) || typeof amount !== 'number' || !Number.isFinite(amount)
+      || Math.abs(amount) > 100 || (source !== undefined && typeof source !== 'string')) return invalid();
+    return { id, amount, duration: integer(duration, 0, 12), ...(source === undefined ? {} : { source }) };
+  });
+}
+
+function group(value: unknown, roster: Pick<Fighter, 'id' | 'name' | 'stats' | 'learned'>[]): Fighter[] {
   if (!Array.isArray(value) || value.length !== roster.length) return invalid();
   const ids = new Set<string>();
   return value.map((entry) => {
-    const { id, hp, mp, guarding, defenseTurns } = record(entry);
+    const { id, hp, mp, guarding, defenseTurns, effects, used, endured } = record(entry);
     const unit = roster.find((candidate) => candidate.id === id);
     if (!unit || ids.has(unit.id) || typeof guarding !== 'boolean') return invalid();
     ids.add(unit.id);
     return {
       id: unit.id, name: unit.name, stats: unit.stats, guarding, hp: integer(hp, 0, unit.stats.hp), mp: integer(mp, 0, unit.stats.mp),
-      defenseTurns: integer(defenseTurns, 0, 3),
+      defenseTurns: integer(defenseTurns, 0, 3), effects: readEffects(effects), element: 'none', learned: unit.learned ?? [],
+      used: used === undefined ? [] : Array.isArray(used) && used.length <= 117
+        && new Set(used).size === used.length && used.every((skill) => typeof skill === 'string' && skillRules.get(skill)?.once
+          && unit.learned?.includes(skill)) ? used : invalid(),
+      endured: endured === undefined ? false : typeof endured === 'boolean' ? endured : invalid(),
     };
   });
 }
@@ -41,7 +58,7 @@ export function validateBattle(value: unknown, growth: Growth): Battle | null {
     || !Array.isArray(log) || log.length > 12 || log.some((line) => typeof line !== 'string' || line.length > 150)
     || (result !== 'ongoing' && result !== 'victory' && result !== 'defeat' && result !== 'escaped')) return invalid();
   const allies = group(raw.allies, characterTypes.filter((unit) => growth.members[unit.id])
-    .map(({ id: unitId, name }) => ({ id: unitId, name, stats: memberStats(unitId, growth) })));
+    .map(({ id: unitId, name }) => ({ id: unitId, name, stats: memberStats(unitId, growth), learned: learnedSkills(growth, unitId) })));
   const enemies = group(raw.enemies, [opponent]);
   const ids = new Set([...allies, ...enemies].map((unit) => unit.id));
   if (order.some((unit) => typeof unit !== 'string' || !ids.has(unit))) return invalid();
@@ -50,11 +67,32 @@ export function validateBattle(value: unknown, growth: Growth): Battle | null {
     round: integer(raw.round, 1), turn: integer(raw.turn, 0, order.length - 1),
     revision: integer(raw.revision), rng: integer(raw.rng, 0, 0xffffffff),
     escapeFailures: integer(raw.escapeFailures),
+    identified: readIdentified(raw.identified),
   };
   if (result === 'ongoing' && (!currentFighter(battle)?.hp || !allies.some(({ hp }) => hp) || !enemies.some(({ hp }) => hp))) return invalid();
   if (result === 'victory' && enemies.some(({ hp }) => hp)) return invalid();
   if (result === 'defeat' && allies.some(({ hp }) => hp)) return invalid();
   return battle;
+}
+
+export function readIdentified(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 1 || value.some((id) => id !== opponent.id)) return invalid();
+  return value;
+}
+
+export interface BattleRecord { id: string; outcome: 'victory' | 'defeat' | 'escaped'; round: number; log: string[] }
+export function readBattleHistory(value: unknown): BattleRecord[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 30) return invalid();
+  const ids = new Set<string>();
+  return value.map((entry) => {
+    const { id, outcome, round, log } = record(entry);
+    if (typeof id !== 'string' || ids.has(id) || (outcome !== 'victory' && outcome !== 'defeat' && outcome !== 'escaped')
+      || !Array.isArray(log) || log.length > 12 || log.some((line) => typeof line !== 'string' || line.length > 150)) return invalid();
+    ids.add(id);
+    return { id, outcome, round: integer(round, 1), log };
+  });
 }
 
 export function settleBattle(battle: Battle, growth: Growth, gold: number) {
@@ -70,6 +108,10 @@ export function settleBattle(battle: Battle, growth: Growth, gold: number) {
       if (unit) {
         member.hp = unit.hp;
         member.mp = unit.mp;
+        if (battle.result === 'victory' && member.hp > 0 && unit.learned?.includes('all-rounder-skill-20')) {
+          member.hp = Math.min(unit.stats.hp, member.hp + Math.floor(unit.stats.hp * .05));
+          member.mp = Math.min(unit.stats.mp, member.mp + Math.floor(unit.stats.mp * .05));
+        }
       }
     }
   }

@@ -1,4 +1,5 @@
 import type { Stats } from '../sphere/stats';
+import { elementMultiplier, type Element } from './elements';
 
 type AttackType = 'physical' | 'magic';
 const clamp = (value: number, minimum: number, maximum: number) => Math.min(maximum, Math.max(minimum, value));
@@ -16,12 +17,18 @@ export function damage(attacker: Stats, defender: Stats, options: {
   power: number;
   critical: boolean;
   guarding: boolean;
+  attackElement?: Element;
+  defenseElement?: Element;
+  finalMultiplier?: number;
+  criticalMultiplier?: number;
+  pierce?: number;
 }) {
   const magic = options.type === 'magic';
   const attack = magic ? attacker.atk * 0.5 + attacker.int * 1.5 : attacker.atk;
   const defense = magic ? defender.def * 0.5 + defender.int * 0.5 : defender.def;
-  return Math.floor(Math.max(0, attack * options.power - defense)
-    * (options.critical ? 1.5 : 1) * (options.guarding ? 0.5 : 1));
+  return Math.floor(Math.max(0, attack * options.power - defense * (1 - (options.pierce ?? 0)))
+    * elementMultiplier(options.attackElement ?? 'none', options.defenseElement ?? 'none')
+    * (options.critical ? options.criticalMultiplier ?? 1.5 : 1) * (options.guarding ? 0.5 : 1) * (options.finalMultiplier ?? 1));
 }
 
 export function heal(caster: Stats, target: Pick<Stats, 'hp'>, hp: number, power: number) {
