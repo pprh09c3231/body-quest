@@ -1,7 +1,8 @@
 import { openDB, type DBSchema } from 'idb';
 import { completeExercise, today } from '../training/training';
 import { applyGrowth, type Action } from '../sphere/board';
-import { act, startBattle, type Command } from '../battle/battle';
+import { act, draw, startBattle, type Command } from '../battle/battle';
+import { applyMarket, grantPracticeDrops, type MarketAction } from '../inventory/store';
 import { settleBattle } from '../battle/save';
 import { createInitialSave, parseBackup, validateSave, type SaveData } from './schema';
 
@@ -73,15 +74,22 @@ export async function openSaveRepository(name = 'bodyquest') {
         if (current.battle) throw new Error('育成する前に戦闘を終了してください。');
         return {
           ...current,
-          ...applyGrowth(current.growth, current.tp, action, cost),
+          ...applyGrowth(current.growth, current.tp, action, cost, true),
           savedAt: new Date().toISOString(),
         };
+      });
+    },
+    market(action: MarketAction) {
+      return write((current) => {
+        if (current.battle) throw new Error('戦闘を終了してから操作してください。');
+        const market = applyMarket({ inventory: current.inventory, growth: current.growth, gold: current.gold }, action);
+        return { ...current, ...market, savedAt: new Date().toISOString() };
       });
     },
     beginBattle(id = crypto.randomUUID(), seed = Math.floor(Math.random() * 4294967296)) {
       return write((current) => {
         if (current.battle) throw new Error('すでに戦闘があります。');
-        return { ...current, battle: { ...startBattle(current.growth, id, seed), identified: current.identifiedEnemies }, savedAt: new Date().toISOString() };
+        return { ...current, battle: { ...startBattle(current.growth, id, seed, 'standard', undefined, current.inventory), identified: current.identifiedEnemies }, savedAt: new Date().toISOString() };
       });
     },
     battleAction(id: string, revision: number, command: Command) {
@@ -89,12 +97,25 @@ export async function openSaveRepository(name = 'bodyquest') {
         if (current.battle?.id !== id || current.battle.revision !== revision) {
           throw new Error('戦闘状態が更新されています。開き直して確認してください。');
         }
+        if (command.kind === 'item' && !Object.hasOwn(current.inventory.item, command.id)) throw new Error('道具を持っていません。');
+        if (command.kind === 'item' && current.inventory.item[command.id]! < 1) throw new Error('道具を持っていません。');
         const battle = act(current.battle, command);
+        const settled = settleBattle(battle, current.growth, current.gold, current.inventory);
+        const inventory = structuredClone(current.inventory);
+        if (battle.spentItem) {
+          inventory.item[battle.spentItem] = inventory.item[battle.spentItem]! - 1;
+          delete battle.spentItem;
+        }
+        if (battle.result === 'victory') {
+          const drops = grantPracticeDrops({ ...settled, inventory }, () => draw(battle),
+            battle.allies.map((unit) => unit.gearEffects?.dropBonus ?? 0));
+          if (drops.length) battle.log = [...battle.log.slice(-11), 'ドロップ：' + drops.join('・')];
+        }
         const battleHistory = battle.result === 'ongoing' ? current.battleHistory : [
           { id: battle.id, outcome: battle.result, round: battle.round, log: battle.log },
           ...current.battleHistory,
         ].slice(0, 30);
-        return { ...current, ...settleBattle(battle, current.growth, current.gold), battle, battleHistory,
+        return { ...current, ...settled, inventory, battle, battleHistory,
           identifiedEnemies: battle.identified ?? current.identifiedEnemies, savedAt: new Date().toISOString() };
       });
     },

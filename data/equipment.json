@@ -1,0 +1,113 @@
+[
+  {
+    "id": "copper-sword",
+    "name": "銅片手剣",
+    "slot": "weapon",
+    "rarity": 1,
+    "stats": {
+      "atk": 5
+    },
+    "weaponClass": "one-handed-sword"
+  },
+  {
+    "id": "copper-greatsword",
+    "name": "銅両手剣",
+    "slot": "weapon",
+    "rarity": 1,
+    "stats": {
+      "atk": 8
+    },
+    "weaponClass": "two-handed-sword"
+  },
+  {
+    "id": "wooden-staff",
+    "name": "木杖",
+    "slot": "weapon",
+    "rarity": 1,
+    "stats": {
+      "int": 4
+    },
+    "weaponClass": "staff"
+  },
+  {
+    "id": "leather-fists",
+    "name": "革拳",
+    "slot": "weapon",
+    "rarity": 1,
+    "stats": {},
+    "weaponClass": "fists"
+  },
+  {
+    "id": "novice-tome",
+    "name": "初心者魔導書",
+    "slot": "weapon",
+    "rarity": 1,
+    "stats": {},
+    "weaponClass": "tome"
+  },
+  {
+    "id": "wooden-shield",
+    "name": "木盾",
+    "slot": "shield",
+    "rarity": 1,
+    "stats": {
+      "def": 3
+    }
+  },
+  {
+    "id": "leather-armor",
+    "name": "革防具",
+    "slot": "body",
+    "rarity": 1,
+    "stats": {
+      "def": 2
+    }
+  },
+  {
+    "id": "copper-armor",
+    "name": "銅鎧",
+    "slot": "body",
+    "rarity": 1,
+    "stats": {
+      "def": 5,
+      "spd": -1
+    }
+  },
+  {
+    "id": "cloth-robe",
+    "name": "布ローブ",
+    "slot": "body",
+    "rarity": 1,
+    "stats": {
+      "def": 1,
+      "mp": 3
+    }
+  },
+  {
+    "id": "cloth-clothes",
+    "name": "布服",
+    "slot": "body",
+    "rarity": 1,
+    "stats": {}
+  },
+  {
+    "id": "bronze-sword",
+    "name": "青銅片手剣（仮）",
+    "slot": "weapon",
+    "rarity": 2,
+    "stats": {
+      "atk": 7
+    },
+    "weaponClass": "one-handed-sword"
+  },
+  {
+    "id": "antidote-ring",
+    "name": "毒よけの指輪（仮）",
+    "slot": "accessory",
+    "rarity": 3,
+    "stats": {},
+    "effects": {
+      "poisonResistance": 50
+    }
+  }
+]

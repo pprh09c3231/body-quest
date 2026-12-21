@@ -1,0 +1,70 @@
+{
+  "weapon": [
+    "copper-sword",
+    "copper-greatsword",
+    "wooden-staff",
+    "bronze-sword"
+  ],
+  "armor": [
+    "wooden-shield",
+    "leather-armor",
+    "copper-armor",
+    "cloth-robe",
+    "antidote-ring"
+  ],
+  "nonRetailPrices": {
+    "life-stone": 4000,
+    "spirit-stone": 10000,
+    "miracle-drop": 6000,
+    "hero-potion": 3000
+  },
+  "initialEquipment": {
+    "attacker": {
+      "weapon": "copper-greatsword",
+      "body": "leather-armor"
+    },
+    "tank": {
+      "weapon": "copper-sword",
+      "shield": "wooden-shield",
+      "body": "copper-armor"
+    },
+    "healer": {
+      "weapon": "wooden-staff",
+      "body": "cloth-robe"
+    },
+    "fighter": {
+      "weapon": "leather-fists",
+      "body": "leather-armor"
+    },
+    "mage": {
+      "weapon": "novice-tome",
+      "body": "cloth-robe"
+    },
+    "supporter": {
+      "weapon": "wooden-staff",
+      "body": "cloth-clothes"
+    },
+    "all-rounder": {
+      "weapon": "copper-sword",
+      "shield": "wooden-shield",
+      "body": "leather-armor"
+    }
+  },
+  "practiceDrops": {
+    "equipment": [
+      "copper-sword",
+      "bronze-sword",
+      "antidote-ring"
+    ],
+    "items": [
+      {
+        "id": "herb",
+        "percent": 10
+      }
+    ],
+    "spheres": [
+      "hp-small",
+      "hp-medium"
+    ]
+  }
+}

@@ -153,3 +153,10 @@ button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
 .battle-panel :is(input, select) { background: #263845; color: inherit; min-height: 40px; }
 .battle-panel input { width: 8rem; }
 .battle-log { margin: .3rem 0; max-height: 8rem; overflow: auto; }
+
+.market-panel { display: grid; gap: .55rem; }
+.market-panel label { display: inline-flex; gap: .35rem; align-items: center; }
+.market-panel fieldset { border: 1px solid #60727a; border-radius: .4rem; }
+.market-panel :is(input:not([type="checkbox"]), select) { max-width: 100%; min-height: 40px; background: #263845; color: inherit; }
+.market-panel input[type="number"] { width: 7rem; }
+.market-panel button[aria-pressed="true"] { border-color: #ffe39a; }

@@ -1,8 +1,9 @@
-import { goldLimit } from '../core/initial-state';
 import { memberStats, type Growth } from '../sphere/board';
 import { characterTypes } from '../sphere/stats';
-import { currentFighter, opponent, type Battle, type Fighter } from './battle';
+import { currentFighter, equipmentSnapshot, opponent, type Battle, type Fighter } from './battle';
 import { learnedSkills, skillRules, type Effect } from './advanced';
+import { totalStats, type Inventory } from '../inventory/store';
+import { creditGold } from '../inventory/economy';
 
 function invalid(): never {
   throw new Error('戦闘データが正しくありません。');
@@ -30,7 +31,7 @@ function readEffects(value: unknown): Effect[] {
   });
 }
 
-function group(value: unknown, roster: Pick<Fighter, 'id' | 'name' | 'stats' | 'learned'>[]): Fighter[] {
+function group(value: unknown, roster: Pick<Fighter, 'id' | 'name' | 'stats' | 'learned' | 'gearEffects' | 'weaponElement' | 'armorElement'>[]): Fighter[] {
   if (!Array.isArray(value) || value.length !== roster.length) return invalid();
   const ids = new Set<string>();
   return value.map((entry) => {
@@ -45,11 +46,12 @@ function group(value: unknown, roster: Pick<Fighter, 'id' | 'name' | 'stats' | '
         && new Set(used).size === used.length && used.every((skill) => typeof skill === 'string' && skillRules.get(skill)?.once
           && unit.learned?.includes(skill)) ? used : invalid(),
       endured: endured === undefined ? false : typeof endured === 'boolean' ? endured : invalid(),
+      ...(unit.gearEffects ? { gearEffects: unit.gearEffects, weaponElement: unit.weaponElement, armorElement: unit.armorElement } : {}),
     };
   });
 }
 
-export function validateBattle(value: unknown, growth: Growth): Battle | null {
+export function validateBattle(value: unknown, growth: Growth, inventory?: Inventory): Battle | null {
   if (value === null) return null;
   const raw = record(value);
   const { id, order, result, log } = raw;
@@ -57,13 +59,18 @@ export function validateBattle(value: unknown, growth: Growth): Battle | null {
     || !Array.isArray(order) || order.length === 0 || new Set(order).size !== order.length
     || !Array.isArray(log) || log.length > 12 || log.some((line) => typeof line !== 'string' || line.length > 150)
     || (result !== 'ongoing' && result !== 'victory' && result !== 'defeat' && result !== 'escaped')) return invalid();
+  const geared = raw.geared === true && inventory !== undefined;
   const allies = group(raw.allies, characterTypes.filter((unit) => growth.members[unit.id])
-    .map(({ id: unitId, name }) => ({ id: unitId, name, stats: memberStats(unitId, growth), learned: learnedSkills(growth, unitId) })));
+    .map(({ id: unitId, name }) => ({
+      id: unitId, name, stats: geared ? totalStats({ growth, inventory }, unitId) : memberStats(unitId, growth),
+      learned: learnedSkills(growth, unitId),
+      ...(geared ? equipmentSnapshot(inventory.loadouts[unitId] ?? {}) : {}),
+    })));
   const enemies = group(raw.enemies, [opponent]);
   const ids = new Set([...allies, ...enemies].map((unit) => unit.id));
   if (order.some((unit) => typeof unit !== 'string' || !ids.has(unit))) return invalid();
   const battle: Battle = {
-    id, order, result, log, allies, enemies,
+    id, order, result, log, allies, enemies, ...(geared ? { geared: true } : {}),
     round: integer(raw.round, 1), turn: integer(raw.turn, 0, order.length - 1),
     revision: integer(raw.revision), rng: integer(raw.rng, 0, 0xffffffff),
     escapeFailures: integer(raw.escapeFailures),
@@ -95,12 +102,12 @@ export function readBattleHistory(value: unknown): BattleRecord[] {
   });
 }
 
-export function settleBattle(battle: Battle, growth: Growth, gold: number) {
+export function settleBattle(battle: Battle, growth: Growth, gold: number, inventory?: Inventory) {
   if (battle.result === 'ongoing') return { growth, gold };
   const updated = structuredClone(growth);
   for (const [id, member] of Object.entries(updated.members)) {
     if (battle.result === 'defeat') {
-      const stats = memberStats(id, updated);
+      const stats = inventory ? totalStats({ growth: updated, inventory }, id) : memberStats(id, updated);
       member.hp = stats.hp;
       member.mp = stats.mp;
     } else {
@@ -116,6 +123,6 @@ export function settleBattle(battle: Battle, growth: Growth, gold: number) {
     }
   }
   const nextGold = battle.result === 'defeat' ? Math.floor(gold * 0.8)
-    : battle.result === 'victory' ? Math.min(goldLimit, gold + opponent.gold) : gold;
+    : battle.result === 'victory' ? creditGold(gold, opponent.gold, battle.allies.map((unit) => unit.gearEffects?.goldBonus ?? 0)) : gold;
   return { growth: updated, gold: nextGold };
 }

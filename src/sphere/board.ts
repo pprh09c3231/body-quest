@@ -181,7 +181,7 @@ export function quote(growth: Growth, action: Action): { cost: number; path?: st
   return { cost: node.kind === 'skill' ? skillTp[node.stage]! : node.kind === 'passive' ? 30 : 40 };
 }
 
-export function applyGrowth(growth: Growth, tp: number, action: Action, expectedCost: number) {
+export function applyGrowth(growth: Growth, tp: number, action: Action, expectedCost: number, preserveVitals = false) {
   const estimate = quote(growth, action);
   if (estimate.cost !== expectedCost) throw new Error('必要TPが変わりました。もう一度確認してください。');
   if (tp < estimate.cost) throw new Error('TPが足りません。');
@@ -204,7 +204,7 @@ export function applyGrowth(growth: Growth, tp: number, action: Action, expected
     case 'activate':
       member.activated[node.id] = node.kind === 'ability' ? node.size
         : node.kind === 'blank' ? next.installed[node.id]!.size : true;
-      Object.assign(member, clampResources(member, memberStats(action.memberId, next)));
+      if (!preserveVitals) Object.assign(member, clampResources(member, memberStats(action.memberId, next)));
       break;
   }
   return { growth: next, tp: Math.round((tp - estimate.cost) * 100) / 100 };
@@ -221,7 +221,7 @@ function uniqueIds(value: unknown) {
   return value as string[];
 }
 
-export function validateGrowth(value: unknown): Growth {
+export function validateGrowth(value: unknown, preserveVitals = false): Growth {
   const raw = object(value);
   const growth: Growth = { members: {}, unlocked: uniqueIds(raw.unlocked), installed: {}, inventory: {} };
   if (growth.unlocked.some((id) => getNode(id).kind !== 'lock')) throw new Error('ロック解除データが正しくありません。');
@@ -262,7 +262,7 @@ export function validateGrowth(value: unknown): Growth {
     if (entries[starts[id]!] !== true) throw new Error('初期スキルのデータが正しくありません。');
     const member = { position, visited: visits, activated: entries, hp, mp };
     growth.members[id] = member;
-    Object.assign(member, clampResources(member, memberStats(id, growth)));
+    if (!preserveVitals) Object.assign(member, clampResources(member, memberStats(id, growth)));
   }
   return growth;
 }

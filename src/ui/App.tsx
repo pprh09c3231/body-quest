@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { initialBalances } from '../core/initial-state';
 import { openSaveRepository, type SaveRepository } from '../save/repository';
 import { parseBackup, type SaveData } from '../save/schema';
 import { Training, useTrainingDate } from './Training';
 import { SphereBoard } from './SphereBoard';
 import { BattlePanel } from './BattlePanel';
+const MarketPanel = lazy(() => import('./MarketPanel').then(({ MarketPanel }) => ({ default: MarketPanel })));
 
-const sections = ['運動', '冒険', '育成', '記録'] as const;
+const sections = ['運動', '冒険', '育成', '装備・店', '記録'] as const;
 type Section = typeof sections[number];
 
 function Preview() {
@@ -150,6 +151,7 @@ export function App() {
     {section === '冒険' && <BattlePanel
       battle={save?.battle ?? null}
       history={save?.battleHistory ?? []}
+      itemStock={save?.inventory.item ?? {}}
       busy={busy || !repository}
       exit={() => setSection(undefined)}
       begin={() => void run(async (repo) => {
@@ -166,7 +168,16 @@ export function App() {
         return '戦闘結果を保存しました。';
       })}
     />}
-    {section !== '運動' && section !== '育成' && section !== '冒険' && <div className="body">
+    {section === '装備・店' && save && <Suspense fallback={<p role="status">装備・店を読み込んでいます。</p>}><MarketPanel
+      real={{ growth: save.growth, inventory: save.inventory, gold: save.gold }}
+      busy={busy || !repository}
+      exit={() => setSection(undefined)}
+      save={(action) => void run(async (repo) => {
+        setSave(await repo.market(action));
+        return '装備・所持品を保存しました。';
+      })}
+    /></Suspense>}
+    {section !== '運動' && section !== '育成' && section !== '冒険' && section !== '装備・店' && <div className="body">
       <Preview />
       <section className="panel" aria-label="ホームメニュー">
         {section ? <>

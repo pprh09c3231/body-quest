@@ -1,0 +1,131 @@
+{
+  "equipmentDropRates": {
+    "normal": [
+      5,
+      2,
+      0.5,
+      0,
+      0
+    ],
+    "elite": [
+      0,
+      10,
+      5,
+      1,
+      0
+    ],
+    "miniBoss": [
+      0,
+      0,
+      20,
+      5,
+      0
+    ],
+    "boss": [
+      0,
+      0,
+      30,
+      15,
+      5
+    ],
+    "secretBoss": [
+      0,
+      0,
+      0,
+      40,
+      20
+    ]
+  },
+  "sphereDropRates": {
+    "normal": [
+      15,
+      3,
+      0
+    ],
+    "elite": [
+      25,
+      10,
+      1
+    ],
+    "miniBoss": [
+      0,
+      50,
+      10
+    ],
+    "boss": [
+      0,
+      75,
+      25
+    ],
+    "secretBoss": [
+      0,
+      0,
+      100
+    ]
+  },
+  "shopPrices": {
+    "early": [
+      300,
+      800,
+      2000,
+      null,
+      null
+    ],
+    "middle": [
+      3000,
+      8000,
+      20000,
+      null,
+      null
+    ],
+    "late": [
+      15000,
+      40000,
+      100000,
+      null,
+      null
+    ]
+  },
+  "goldRewards": {
+    "normal": [
+      20,
+      100,
+      500
+    ],
+    "elite": [
+      100,
+      500,
+      2500
+    ],
+    "miniBoss": [
+      500,
+      2500,
+      10000
+    ],
+    "boss": [
+      2000,
+      10000,
+      50000
+    ],
+    "secretBoss": [
+      null,
+      null,
+      200000
+    ]
+  },
+  "innPrices": [
+    50,
+    300,
+    1000
+  ],
+  "buybackLimit": 20,
+  "itemLimit": 999,
+  "sellRate": 0.5,
+  "initialItems": {
+    "herb": 10,
+    "mana-vial": 3,
+    "antidote": 3,
+    "revival-medicine": 2,
+    "return-stone": 1
+  }
+}

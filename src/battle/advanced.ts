@@ -78,7 +78,8 @@ export function effectiveStats(unit: Fighter) {
 
 export function skillCost(unit: Fighter, id: string) {
   const cost = skillRules.get(id)?.mp ?? 0;
-  return cost && has(unit, 'mage-skill-22') ? Math.max(1, Math.floor(cost * .8)) : cost;
+  if (!cost) return 0;
+  return Math.max(1, Math.floor(cost * (has(unit, 'mage-skill-22') ? .8 : 1) * (1 - between(unit.gearEffects?.costReduction ?? 0, 0, 100) / 100)));
 }
 
 export function canUseSkill(unit: Fighter, id: string) {
@@ -161,7 +162,7 @@ function applyEffect(battle: Battle, actor: Fighter, target: Fighter, effect: Ef
   }
   const adverse = status(id) || (isStat(id) && amount < 0) || id === 'taunt';
   if (adverse) {
-    const resistance = status(id) ? (has(target, resistanceSkills[id] ?? '') ? 50 : 0) : 40;
+    const resistance = status(id) ? (id === 'poison' ? target.gearEffects?.poisonResistance ?? 0 : has(target, resistanceSkills[id] ?? '') ? 50 : 0) : 40;
     const bonus = status(id) && has(actor, 'supporter-skill-19') ? 10 : 0;
     if (draw() * 100 >= between((effect.chance ?? 100) + bonus, 0, 100) * (1 - resistance / 100)) {
       note(`${target.name}：RESIST`);
@@ -214,7 +215,7 @@ function strike(battle: Battle, actor: Fighter, original: Fighter, skill: Skill,
   }
   const critical = draw() * 100 < criticalChance({ ...from, crt: from.crt + (skill.crt ?? 0)
     + (skill.magic && has(actor, 'mage-skill-23') ? 10 : 0) });
-  const element = skill.element ?? (skill.weapon || !skill.magic ? actor.element ?? 'none' : 'none');
+  const element = skill.element ?? (skill.weapon || !skill.magic ? actor.weaponElement ?? actor.element ?? 'none' : 'none');
   let power = skill.power ?? 1;
   if (skill.formula === 'missingHp') power += 3 * (1 - actor.hp / actor.stats.hp);
   if (skill.formula === 'defense') from.atk = from.def;
@@ -228,13 +229,13 @@ function strike(battle: Battle, actor: Fighter, original: Fighter, skill: Skill,
     * (element !== 'none' && has(target, 'all-rounder-skill-19') ? .9 : 1);
   const amount = damage(from, to, {
     type: skill.magic ? 'magic' : 'physical', power, critical, guarding: target.guarding,
-    attackElement: element, defenseElement: target.element ?? 'none',
+    attackElement: element, defenseElement: target.armorElement ?? target.element ?? 'none',
     finalMultiplier: fury * increases * reduction,
     criticalMultiplier: has(actor, 'attacker-skill-19') ? 1.7 : 1,
     pierce: skill.pierce,
   });
   hurt(target, amount, note);
-  const affinity = elementMultiplier(element, target.element ?? 'none');
+  const affinity = elementMultiplier(element, target.armorElement ?? target.element ?? 'none');
   note(`${actor.name} → ${target.name}：${amount} ダメージ${critical ? '（会心）' : ''}${affinity === 1 ? '' : affinity > 1 ? ' WEAK' : ' RESIST'}`);
   if (battle.id === 'debug') note(`計算：命中 ${accuracy.toFixed(2)}%、属性 ×${affinity}、補正 ×${(fury * increases * reduction).toFixed(2)}`);
   if (target.hp && !followUp) for (const effect of skill.effect ?? []) applyEffect(battle, actor, target, effect, draw, note);

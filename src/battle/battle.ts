@@ -4,6 +4,9 @@ import { memberStats, type Growth } from '../sphere/board';
 import { escapeChance } from './mechanics';
 import { afterAction, canUseSkill, skillCost, effectiveStats, executeAttack, learnedSkills, overrideAction, roundEnd, skillCatalog, useSkill, type Effect } from './advanced';
 import type { Element } from './elements';
+import { equipment, equipmentEffects, type Gear, type GearEffects } from '../inventory/catalog';
+import { totalStats, type Inventory } from '../inventory/store';
+import { useBattleItem } from '../inventory/battle-item';
 import { orderRound } from './turn-order';
 
 export const opponent = monsters[0]!;
@@ -31,6 +34,9 @@ export interface Fighter {
   guarding: boolean;
   defenseTurns: number;
   element?: Element;
+  weaponElement?: Element;
+  armorElement?: Element;
+  gearEffects?: GearEffects;
   learned?: string[];
   effects?: Effect[];
   used?: string[];
@@ -49,12 +55,15 @@ export interface Battle {
   result: Result;
   log: string[];
   identified?: string[];
+  geared?: boolean;
+  spentItem?: string;
 }
 export type Command = { kind: 'attack' | 'heavy-strike' | 'heal'; target: string }
   | { kind: 'guard' | 'defense-up' | 'escape' | 'enemy' }
-  | { kind: 'skill'; id: string; target?: string; amount?: number };
+  | { kind: 'skill'; id: string; target?: string; amount?: number }
+  | { kind: 'item'; id: string; target?: string };
 
-function draw(battle: Battle) {
+export function draw(battle: Battle) {
   battle.rng = (Math.imul(battle.rng, 1664525) + 1013904223) >>> 0;
   return battle.rng / 4294967296;
 }
@@ -79,11 +88,20 @@ function fighter(id: string, name: string, stats: Stats, hp = stats.hp, mp = sta
   return { id, name, stats, hp, mp, guarding: false, defenseTurns: 0, effects: [], learned: [], used: [], endured: false, element: 'none' };
 }
 
+export function equipmentSnapshot(loadout: Gear) {
+  return {
+    weaponElement: equipment.get(loadout.weapon ?? '')?.element ?? 'none',
+    armorElement: equipment.get(loadout.body ?? '')?.element ?? 'none',
+    gearEffects: equipmentEffects(loadout),
+  };
+}
+
 export function startBattle(growth: Growth, id: string, seed: number, scenario: Scenario = 'standard',
-  debug: { type: string; defense: Element } = { type: 'mage', defense: 'water' }): Battle {
+  debug: { type: string; defense: Element } = { type: 'mage', defense: 'water' }, inventory?: Inventory): Battle {
   const allies: Fighter[] = characterTypes.filter((character) => growth.members[character.id]).map(({ id: memberId, name }) => {
     const { hp, mp } = growth.members[memberId]!;
-    return { ...fighter(memberId, name, memberStats(memberId, growth),
+    const stats = inventory ? totalStats({ growth, inventory }, memberId) : memberStats(memberId, growth);
+    return { ...(inventory ? equipmentSnapshot(inventory.loadouts[memberId] ?? {}) : {}), ...fighter(memberId, name, stats,
       scenario === 'lowHp' ? 1 : hp, scenario === 'lowMp' ? 0 : mp), learned: learnedSkills(growth, memberId) };
   });
   if (scenario === 'advanced') {
@@ -103,6 +121,7 @@ export function startBattle(growth: Growth, id: string, seed: number, scenario: 
       scenario === 'nearWin' ? 1 : opponent.stats.hp)],
     order: [], round: 0, turn: 0, rng: seed >>> 0, escapeFailures: 0, result: 'ongoing', log: ['戦闘開始'], identified: [],
   };
+  if (inventory) battle.geared = true;
   if (scenario === 'advanced') {
     const target = battle.enemies[0]!;
     target.element = debug.defense;
@@ -136,6 +155,7 @@ function targetFrom(group: Fighter[], id: string) {
 
 export function act(source: Battle, command: Command): Battle {
   const battle = structuredClone(source);
+  delete battle.spentItem;
   const actor = currentFighter(battle);
   if (!actor) throw new Error('行動できる戦闘がありません。');
   const enemy = battle.enemies.includes(actor);
@@ -169,6 +189,8 @@ export function act(source: Battle, command: Command): Battle {
     actor.mp -= skillCost(actor, 'defense-up');
     actor.defenseTurns = 3;
     note(battle, `${actor.name}の防御力が上がった。`);
+  } else if (command.kind === 'item') {
+    useBattleItem(battle, command.id, command.target, log);
   } else if (command.kind === 'skill') {
     free = useSkill(battle, actor, command.id, command.target, roll, log, command.amount);
   } else if ('target' in command) {

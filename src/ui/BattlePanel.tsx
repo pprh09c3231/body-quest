@@ -6,6 +6,8 @@ import { elements, type Element } from '../battle/elements';
 import { chooseAction, tactics, type Tactic } from '../battle/tactics';
 import { characterTypes } from '../sphere/stats';
 import type { BattleRecord } from '../battle/save';
+import { combatItem, itemTargets } from '../inventory/battle-item';
+import { economyRules } from '../inventory/economy';
 
 const debugRoster = createGrowth();
 
@@ -27,8 +29,8 @@ function BattleArt() {
   return <div className="battle-art" ref={container} aria-hidden="true" />;
 }
 
-function Fight({ battle, busy, debug, dispatch, close, setup }: {
-  battle: Battle; busy: boolean; debug: boolean; dispatch: (command: Command) => void; close: () => void; setup: (unit: string, effect: string) => void;
+function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
+  battle: Battle; busy: boolean; debug: boolean; stock: Record<string, number>; dispatch: (command: Command) => void; close: () => void; setup: (unit: string, effect: string) => void;
 }) {
   const actor = currentFighter(battle);
   const enemyTurn = actor ? battle.enemies.includes(actor) : false;
@@ -36,6 +38,16 @@ function Fight({ battle, busy, debug, dispatch, close, setup }: {
   const [targetSelection, setTargetSelection] = useState<{ revision: number; id: string }>();
   const targets = battle.allies.filter(({ hp }) => hp > 0);
   const target = targetSelection?.revision === battle.revision ? targetSelection.id : actor?.id;
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const [chosenItem, setChosenItem] = useState('');
+  const [chosenRecipient, setChosenRecipient] = useState('');
+  const availableItems = Object.entries(stock).flatMap(([id, count]) => {
+    const item = combatItem(id);
+    return count > 0 && item ? [{ item, count }] : [];
+  });
+  const selection = availableItems.find(({ item }) => item.id === chosenItem)?.item ?? availableItems[0]?.item;
+  const recipients = selection ? itemTargets(battle, selection) : [];
+  const recipient = recipients.find(({ id }) => id === chosenRecipient)?.id ?? recipients[0]?.id;
   const [selectedSkill, setSelectedSkill] = useState('');
   const [skillTarget, setSkillTarget] = useState('');
   const [transfer, setTransfer] = useState('1');
@@ -133,7 +145,21 @@ function Fight({ battle, busy, debug, dispatch, close, setup }: {
               if (skill.kind === 'defense-up') dispatch({ kind: 'defense-up' });
             }}>{skill.label}（{skillCost(actor, skill.kind)} MP）{actor.mp < skillCost(actor, skill.kind) ? '・MP不足' : ''}</button>}
           <button disabled={busy} onClick={() => dispatch({ kind: 'guard' })}>ぼうぎょ</button>
-          <button disabled>アイテム（準備中）</button>
+          <button aria-expanded={itemsOpen} onClick={() => setItemsOpen((open) => !open)}>アイテム</button>
+          {itemsOpen && <fieldset>
+            <legend>戦闘用アイテム</legend>
+            {selection ? <div className="actions">
+              <label>道具 <select value={selection.id} onChange={(event) => setChosenItem(event.currentTarget.value)}>
+                {availableItems.map(({ item, count }) => <option key={item.id} value={item.id}>{item.name} ×{count}</option>)}
+              </select></label>
+              {!selection.target.startsWith('all') && selection.kind !== 'escape' && <label>使用対象 <select value={recipient ?? ''}
+                onChange={(event) => setChosenRecipient(event.currentTarget.value)}>
+                {recipients.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select></label>}
+              <button disabled={busy || (!recipients.length && selection.kind !== 'escape')} onClick={() =>
+                dispatch({ kind: 'item', id: selection.id, target: recipient })}>道具を使う</button>
+            </div> : <p>使える道具がありません。</p>}
+          </fieldset>}
           {actor && selected && <fieldset>
             <legend>習得スキル</legend>
             <div className="actions">
@@ -173,9 +199,10 @@ function Fight({ battle, busy, debug, dispatch, close, setup }: {
   </>;
 }
 
-export function BattlePanel({ battle, history, busy, begin, actInSave, finish, exit }: {
+export function BattlePanel({ battle, history, itemStock, busy, begin, actInSave, finish, exit }: {
   battle: Battle | null;
   history: readonly BattleRecord[];
+  itemStock: Record<string, number>;
   busy: boolean;
   begin: () => void;
   actInSave: (battle: Battle, command: Command) => void;
@@ -183,6 +210,7 @@ export function BattlePanel({ battle, history, busy, begin, actInSave, finish, e
   exit: () => void;
 }) {
   const [debug, setDebug] = useState<Battle>();
+  const [debugStock, setDebugStock] = useState<Record<string, number>>({});
   const [scenario, setScenario] = useState<Scenario>('standard');
   const [seed, setSeed] = useState('42');
   const [labType, setLabType] = useState('mage');
@@ -197,16 +225,23 @@ export function BattlePanel({ battle, history, busy, begin, actInSave, finish, e
     if (!validSeed) return;
     setDebugError('');
     // Use a clean starting roster so reproducibility does not depend on the personal save.
+    setDebugStock({ ...economyRules.initialItems });
     setDebug(startBattle(debugRoster, 'debug', numericSeed, scenario, { type: labType, defense: labDefense }));
   }
 
   return <section className="battle-panel" aria-label="冒険">
-    {visible ? <Fight key={debug ? 'debug' : visible.id} battle={visible} busy={busy} debug={Boolean(debug)}
+    {visible ? <Fight key={debug ? 'debug' : visible.id} battle={visible} busy={busy} debug={Boolean(debug)} stock={debug ? debugStock : itemStock}
       dispatch={(command) => {
         if (!debug) actInSave(visible, command);
         else {
           try {
-            setDebug(act(debug, command));
+            if (command.kind === 'item' && !debugStock[command.id]) throw new Error('道具を持っていません。');
+            const next = act(debug, command);
+            if (next.spentItem) {
+              const consumed = next.spentItem;
+              setDebugStock({ ...debugStock, [consumed]: (debugStock[consumed] ?? 0) - 1 });
+            }
+            setDebug(next);
             setDebugError('');
           } catch (error) {
             setDebugError(error instanceof Error ? error.message : 'デバッグ行動に失敗しました。');
