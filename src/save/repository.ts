@@ -6,6 +6,7 @@ import { applyMarket, grantPracticeDrops, type MarketAction } from '../inventory
 import { settleBattle } from '../battle/save';
 import { areaAt, returnToBase, stepField } from '../field/world';
 import type { Direction } from '../field/terrain';
+import { dungeonAction, dungeonVictory, leaveAfterDefeat, type DungeonAction } from '../field/dungeon';
 import { createInitialSave, parseBackup, validateSave, type SaveData } from './schema';
 
 const slot = 'latest';
@@ -104,7 +105,7 @@ export async function openSaveRepository(name = 'bodyquest') {
     },
     fieldStep(direction: Direction, now = Date.now()) {
       return write((current) => {
-        if (current.battle) throw new Error('戦闘中は移動できません。');
+        if (current.battle || current.dungeon.location) throw new Error('フィールドで移動できる状態ではありません。');
         const result = stepField(current.field, direction);
         if (result.field === current.field) return current;
         const field = result.field;
@@ -122,6 +123,7 @@ export async function openSaveRepository(name = 'bodyquest') {
     useFieldItem(id: 'return-stone' | 'holy-water') {
       return write((current) => {
         if (current.battle) throw new Error('戦闘中に使えない道具です。');
+        if (current.dungeon.location) throw new Error('野外で使う道具です。');
         const count = current.inventory.item[id] ?? 0;
         if (count < 1) throw new Error('道具を持っていません。');
         if (id === 'return-stone' && areaAt(current.field.position) === 'base') throw new Error('すでに拠点にいます。');
@@ -129,6 +131,27 @@ export async function openSaveRepository(name = 'bodyquest') {
         const field = id === 'return-stone' ? returnToBase(current.field) : { ...current.field, holySteps: 200 };
         return { ...current, field, inventory, savedAt: new Date().toISOString() };
       });
+    },
+    async dungeon(action: DungeonAction, now = Date.now()) {
+      let notice = '';
+      const saved = await write((current) => {
+        if (current.battle) throw new Error('戦闘中に操作できません。');
+        const source = { dungeon: current.dungeon, field: current.field, growth: current.growth, inventory: current.inventory, gold: current.gold };
+        const result = dungeonAction(source, action);
+        notice = result.message;
+        if (result.state === source) return current;
+        const next = result.state;
+        const id = result.encounter ? crypto.randomUUID() : undefined;
+        if (id) next.field.rng = (Math.imul(next.field.rng, 1664525) + 1013904223) >>> 0;
+        const battle = id ? {
+          ...startBattle(next.growth, id, next.field.rng, 'standard', undefined, next.inventory, result.encounter === 'boss'),
+          identified: current.identifiedEnemies,
+        } : null;
+        if (id && result.encounter) next.dungeon.fight = { id, kind: result.encounter };
+        if (action.kind !== 'step' || battle || notice || now - next.field.checkpointAt >= 5000) next.field.checkpointAt = now;
+        return { ...current, ...next, battle, savedAt: new Date(now).toISOString() };
+      }, false, (before, after) => action.kind !== 'step' || before.field.checkpointAt !== after.field.checkpointAt || after.battle !== null);
+      return { saved, notice };
     },
     beginBattle(id = crypto.randomUUID(), seed = Math.floor(Math.random() * 4294967296)) {
       return write((current) => {
@@ -150,24 +173,31 @@ export async function openSaveRepository(name = 'bodyquest') {
           inventory.item[battle.spentItem] = inventory.item[battle.spentItem]! - 1;
           delete battle.spentItem;
         }
-        if (battle.result === 'victory') {
+        if (battle.result === 'victory' && !battle.boss) {
           const drops = grantPracticeDrops({ ...settled, inventory }, () => draw(battle),
             battle.allies.map((unit) => unit.gearEffects?.dropBonus ?? 0));
           if (drops.length) battle.log = [...battle.log.slice(-11), 'ドロップ：' + drops.join('・')];
         }
+        const adventure = { ...settled, inventory, field: current.field, dungeon: structuredClone(current.dungeon) };
+        if (battle.result === 'victory' && current.dungeon.fight) {
+          const first = battle.boss && current.dungeon.bossWins === 0;
+          dungeonVictory(adventure, current.dungeon.fight.kind);
+          if (first) battle.log = [...battle.log.slice(-11), '初勝利報酬：毒よけの指輪を入手しました。'];
+        }
+        if (battle.result === 'defeat' && current.dungeon.fight) leaveAfterDefeat(adventure);
+        else if (battle.result === 'defeat' && current.field.battleId) adventure.field = returnToBase(current.field);
         const battleHistory = battle.result === 'ongoing' ? current.battleHistory : [
           { id: battle.id, outcome: battle.result, round: battle.round, log: battle.log },
           ...current.battleHistory,
         ].slice(0, 30);
-        const field = battle.result === 'defeat' && current.field.battleId ? returnToBase(current.field) : current.field;
-        return { ...current, ...settled, inventory, field, battle, battleHistory,
+        return { ...current, ...adventure, battle, battleHistory,
           identifiedEnemies: battle.identified ?? current.identifiedEnemies, savedAt: new Date().toISOString() };
       });
     },
     closeBattle(id: string) {
       return write((current) => {
         if (current.battle?.id !== id || current.battle.result === 'ongoing') throw new Error('終了した戦闘がありません。');
-        return { ...current, battle: null, field: { ...current.field, battleId: null }, savedAt: new Date().toISOString() };
+        return { ...current, battle: null, field: { ...current.field, battleId: null }, dungeon: { ...current.dungeon, fight: null }, savedAt: new Date().toISOString() };
       });
     },
     async load() {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { act, currentFighter, opponent, scenarios, skills, startBattle, type Battle, type Command, type Scenario } from '../battle/battle';
+import { act, battleEnemy, currentFighter, scenarios, skills, startBattle, type Battle, type Command, type Scenario } from '../battle/battle';
 import { createGrowth } from '../sphere/board';
 import { canUseSkill, labEffects, needsTarget, prepareLabEffect, skillCatalog, skillCost, skillRules, skillTargets, statusLabels } from '../battle/advanced';
 import { elements, type Element } from '../battle/elements';
@@ -29,8 +29,8 @@ function BattleArt() {
   return <div className="battle-art" ref={container} aria-hidden="true" />;
 }
 
-function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
-  battle: Battle; busy: boolean; debug: boolean; stock: Record<string, number>; dispatch: (command: Command) => void; close: () => void; setup: (unit: string, effect: string) => void;
+export function Fight({ battle, busy, debug, stock, dispatch, close, setup, showEffectSetup = true }: {
+  battle: Battle; busy: boolean; debug: boolean; stock: Record<string, number>; dispatch: (command: Command) => void; close: () => void; setup: (unit: string, effect: string) => void; showEffectSetup?: boolean;
 }) {
   const actor = currentFighter(battle);
   const enemyTurn = actor ? battle.enemies.includes(actor) : false;
@@ -77,7 +77,7 @@ function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
     return () => window.clearTimeout(timer);
   }, [actionKey, busy, dispatch, enemyTurn, command, speed]);
 
-  const outcome = battle.result === 'victory' ? (debug ? '勝利' : `勝利・${opponent.gold} G 獲得`)
+  const outcome = battle.result === 'victory' ? (debug ? '勝利' : `勝利・${battleEnemy(battle.boss).gold} G 獲得`)
     : battle.result === 'defeat' ? '敗北' : '逃走成功';
   const testTargets = [...battle.enemies, ...battle.allies].filter(({ hp }) => hp > 0);
   const testTarget = testTargets.find(({ id }) => id === labTarget)?.id ?? testTargets[0]?.id;
@@ -156,7 +156,7 @@ function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
                 onChange={(event) => setChosenRecipient(event.currentTarget.value)}>
                 {recipients.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
               </select></label>}
-              <button disabled={busy || (!recipients.length && selection.kind !== 'escape')} onClick={() =>
+              <button disabled={busy || (battle.boss && selection.kind === 'escape') || (!recipients.length && selection.kind !== 'escape')} onClick={() =>
                 dispatch({ kind: 'item', id: selection.id, target: recipient })}>道具を使う</button>
             </div> : <p>使える道具がありません。</p>}
           </fieldset>}
@@ -177,7 +177,7 @@ function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
             </div>
             <p>{skillCatalog.get(selected)?.description}</p>
           </fieldset>}
-          <button disabled={busy} onClick={() => dispatch({ kind: 'escape' })}>にげる</button>
+          <button disabled={busy || battle.boss} onClick={() => dispatch({ kind: 'escape' })}>にげる</button>
         </div>}
     </>}
     <p className="battle-event" aria-live="polite">{battle.log.at(-1)}</p>
@@ -185,7 +185,7 @@ function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
       <summary>デバッグ情報</summary>
       <p>行動数 {battle.revision}・乱数状態 {battle.rng}・逃走失敗 {battle.escapeFailures}</p>
       <p>敵HP {battle.enemies[0]!.hp}/{battle.enemies[0]!.stats.hp}</p>
-      {battle.result === 'ongoing' && <div className="actions">
+      {showEffectSetup && battle.result === 'ongoing' && <div className="actions">
         <label>検証対象 <select value={testTarget ?? ''} onChange={(event) => setLabTarget(event.currentTarget.value)}>
           {testTargets.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
         </select></label>

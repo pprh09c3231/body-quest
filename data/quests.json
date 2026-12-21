@@ -1,0 +1,21 @@
+{
+  "main": {
+    "name": "遺跡の番人を倒す",
+    "objective": {
+      "kind": "defeat",
+      "enemyId": "ruins-guardian",
+      "quantity": 1
+    },
+    "main": true
+  },
+  "herbs": {
+    "name": "やくそうの納品",
+    "objective": {
+      "kind": "collect",
+      "itemId": "herb",
+      "quantity": 3
+    },
+    "main": false,
+    "gold": 100
+  }
+}

@@ -17,7 +17,10 @@ export function useBattleItem(battle: Battle, id: string, targetId: string | und
   if (!item) throw new Error('戦闘中に使えない道具です。');
   const candidates = itemTargets(battle, item);
   const targets = item.target.startsWith('all') ? candidates : candidates.filter(({ id }) => id === targetId);
-  if (item.kind === 'escape') battle.result = 'escaped';
+  if (item.kind === 'escape') {
+    if (battle.boss) throw new Error('ボス戦からは逃走できません。');
+    battle.result = 'escaped';
+  }
   else {
     if (!targets.length) throw new Error('対象が見つかりません。');
     for (const unit of targets) applyTo(unit);

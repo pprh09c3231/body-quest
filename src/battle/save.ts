@@ -1,6 +1,6 @@
 import { memberStats, type Growth } from '../sphere/board';
 import { characterTypes } from '../sphere/stats';
-import { currentFighter, equipmentSnapshot, opponent, type Battle, type Fighter } from './battle';
+import { battleEnemy, currentFighter, equipmentSnapshot, type Battle, type Fighter } from './battle';
 import { learnedSkills, skillRules, type Effect } from './advanced';
 import { totalStats, type Inventory } from '../inventory/store';
 import { creditGold } from '../inventory/economy';
@@ -66,11 +66,12 @@ export function validateBattle(value: unknown, growth: Growth, inventory?: Inven
       learned: learnedSkills(growth, unitId),
       ...(geared ? equipmentSnapshot(inventory.loadouts[unitId] ?? {}) : {}),
     })));
-  const enemies = group(raw.enemies, [opponent]);
+  const boss = raw.boss === true;
+  const enemies = group(raw.enemies, [battleEnemy(boss)]);
   const ids = new Set([...allies, ...enemies].map((unit) => unit.id));
   if (order.some((unit) => typeof unit !== 'string' || !ids.has(unit))) return invalid();
   const battle: Battle = {
-    id, order, result, log, allies, enemies, ...(geared ? { geared: true } : {}),
+    id, order, result, log, allies, enemies, ...(boss ? { boss: true } : {}), ...(geared ? { geared: true } : {}),
     round: integer(raw.round, 1), turn: integer(raw.turn, 0, order.length - 1),
     revision: integer(raw.revision), rng: integer(raw.rng, 0, 0xffffffff),
     escapeFailures: integer(raw.escapeFailures),
@@ -84,7 +85,7 @@ export function validateBattle(value: unknown, growth: Growth, inventory?: Inven
 
 export function readIdentified(value: unknown): string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 1 || value.some((id) => id !== opponent.id)) return invalid();
+  if (!Array.isArray(value) || value.length > 2 || new Set(value).size !== value.length || value.some((id) => id !== battleEnemy().id && id !== battleEnemy(true).id)) return invalid();
   return value;
 }
 
@@ -123,6 +124,6 @@ export function settleBattle(battle: Battle, growth: Growth, gold: number, inven
     }
   }
   const nextGold = battle.result === 'defeat' ? Math.floor(gold * 0.8)
-    : battle.result === 'victory' ? creditGold(gold, opponent.gold, battle.allies.map((unit) => unit.gearEffects?.goldBonus ?? 0)) : gold;
+    : battle.result === 'victory' ? creditGold(gold, battleEnemy(battle.boss).gold, battle.allies.map((unit) => unit.gearEffects?.goldBonus ?? 0)) : gold;
   return { growth: updated, gold: nextGold };
 }

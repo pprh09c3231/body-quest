@@ -7,9 +7,11 @@ import type { Element } from './elements';
 import { equipment, equipmentEffects, type Gear, type GearEffects } from '../inventory/catalog';
 import { totalStats, type Inventory } from '../inventory/store';
 import { useBattleItem } from '../inventory/battle-item';
+import { dungeonBoss } from '../field/dungeon';
 import { orderRound } from './turn-order';
 
 export const opponent = monsters[0]!;
+export const battleEnemy = (boss?: boolean) => boss ? dungeonBoss : opponent;
 export const skills = {
   attacker: { kind: 'heavy-strike', label: '強撃', mp: 2 },
   tank: { kind: 'defense-up', label: '防御強化', mp: 3 },
@@ -57,6 +59,7 @@ export interface Battle {
   identified?: string[];
   geared?: boolean;
   spentItem?: string;
+  boss?: boolean;
 }
 export type Command = { kind: 'attack' | 'heavy-strike' | 'heal'; target: string }
   | { kind: 'guard' | 'defense-up' | 'escape' | 'enemy' }
@@ -97,7 +100,7 @@ export function equipmentSnapshot(loadout: Gear) {
 }
 
 export function startBattle(growth: Growth, id: string, seed: number, scenario: Scenario = 'standard',
-  debug: { type: string; defense: Element } = { type: 'mage', defense: 'water' }, inventory?: Inventory): Battle {
+  debug: { type: string; defense: Element } = { type: 'mage', defense: 'water' }, inventory?: Inventory, boss = false): Battle {
   const allies: Fighter[] = characterTypes.filter((character) => growth.members[character.id]).map(({ id: memberId, name }) => {
     const { hp, mp } = growth.members[memberId]!;
     const stats = inventory ? totalStats({ growth, inventory }, memberId) : memberStats(memberId, growth);
@@ -114,11 +117,12 @@ export function startBattle(growth: Growth, id: string, seed: number, scenario: 
     else allies.unshift(unit);
   }
   if (!allies.some(({ hp }) => hp > 0)) throw new Error('戦闘できる味方がいません。');
+  const enemy = battleEnemy(boss);
   const battle: Battle = {
-    id, revision: 0, allies,
-    enemies: [fighter(opponent.id, opponent.name,
-      scenario === 'lowHp' ? { ...opponent.stats, atk: 45 } : opponent.stats,
-      scenario === 'nearWin' ? 1 : opponent.stats.hp)],
+    id, revision: 0, allies, ...(boss ? { boss: true } : {}),
+    enemies: [fighter(enemy.id, enemy.name,
+      scenario === 'lowHp' ? { ...enemy.stats, atk: 45 } : enemy.stats,
+      scenario === 'nearWin' ? 1 : enemy.stats.hp)],
     order: [], round: 0, turn: 0, rng: seed >>> 0, escapeFailures: 0, result: 'ongoing', log: ['戦闘開始'], identified: [],
   };
   if (inventory) battle.geared = true;
@@ -178,6 +182,7 @@ export function act(source: Battle, command: Command): Battle {
     actor.guarding = true;
     note(battle, `${actor.name}は防御した。`);
   } else if (command.kind === 'escape') {
+    if (battle.boss) throw new Error('ボス戦からは逃走できません。');
     const chance = escapeChance(averageSpeed(battle.allies), averageSpeed(battle.enemies), battle.escapeFailures);
     if (draw(battle) * 100 < chance) battle.result = 'escaped';
     else {

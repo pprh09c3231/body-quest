@@ -8,6 +8,10 @@ import { SphereBoard } from './SphereBoard';
 import { BattlePanel } from './BattlePanel';
 import { FieldPanel } from './FieldPanel';
 import { areaAt } from '../field/world';
+import type { DungeonAction } from '../field/dungeon';
+const DungeonPanel = lazy(() => import('./DungeonPanel').then((module) => ({ default: module.DungeonPanel })));
+const GuildPanel = lazy(() => import('./DungeonPanel').then((module) => ({ default: module.GuildPanel })));
+const DungeonLab = lazy(() => import('./DungeonPanel').then((module) => ({ default: module.DungeonLab })));
 const MarketPanel = lazy(() => import('./MarketPanel').then(({ MarketPanel }) => ({ default: MarketPanel })));
 
 const sections = ['運動', '冒険', '育成', '装備・店', '記録'] as const;
@@ -55,6 +59,7 @@ export function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const running = useRef(false);
   const [showBattleLab, setShowBattleLab] = useState(false);
+  const [dungeonPage, setDungeonPage] = useState<'guild' | 'lab'>();
   const [shopFromField, setShopFromField] = useState(false);
 
   useEffect(() => {
@@ -113,6 +118,14 @@ export function App() {
     return () => window.clearTimeout(timeout);
   }, [reward]);
 
+  function dungeonSend(action: DungeonAction) {
+    void run(async (repo) => {
+      const { saved, notice } = await repo.dungeon(action);
+      setSave(saved);
+      return notice || null;
+    });
+  }
+
   const date = useTrainingDate();
   const { tp, gold } = save ?? initialBalances;
 
@@ -157,7 +170,11 @@ export function App() {
         return cost ? `育成データを保存しました。−${cost} TP` : '育成データを保存しました。';
       })}
     /> : <button onClick={() => setSection(undefined)}>ホームへ</button>)}
-    {section === '冒険' && save && !save.battle && !showBattleLab && <FieldPanel
+    {section === '冒険' && save && !save.battle && !showBattleLab && <Suspense fallback={<p>読み込んでいます。</p>}>
+      {dungeonPage === 'lab' ? <DungeonLab exit={() => setDungeonPage(undefined)} />
+        : dungeonPage === 'guild' ? <GuildPanel state={save} busy={busy} send={dungeonSend} exit={() => setDungeonPage(undefined)} />
+        : save.dungeon.location ? <DungeonPanel state={save} busy={busy} send={dungeonSend} exit={() => setSection(undefined)} />
+        : <FieldPanel
       field={save.field}
       inventory={save.inventory.item}
       disabled={busy || !repository}
@@ -178,7 +195,10 @@ export function App() {
         return '全員が全快しました。';
       })}
       shop={() => { setShopFromField(true); setSection('装備・店'); }}
-    />}
+      guild={() => setDungeonPage('guild')}
+      dungeon={() => dungeonSend({ kind: 'enter' })}
+      dungeonDebug={() => setDungeonPage('lab')}
+    />}</Suspense>}
     {section === '冒険' && (save?.battle || showBattleLab) && <BattlePanel
       debugOnly={showBattleLab && !save?.battle}
       battle={save?.battle ?? null}
@@ -227,6 +247,7 @@ export function App() {
         </> : <nav aria-label="ホーム">
           {sections.map((entry) => <button key={entry} onClick={() => {
             setShowBattleLab(false);
+            setDungeonPage(undefined);
             setShopFromField(false);
             setSection(entry);
           }}>{entry}</button>)}

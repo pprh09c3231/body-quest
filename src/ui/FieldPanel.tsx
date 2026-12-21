@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { areaAt, fieldMap, type FieldState } from '../field/world';
 import type { Direction } from '../field/terrain';
+import { dungeonMap } from '../field/dungeon';
 
 const controls: Record<Direction, { mark: string; label: string }> = {
   up: { mark: '▲', label: '上へ' }, left: { mark: '◀', label: '左へ' },
@@ -12,12 +13,15 @@ const keyDirections: Record<string, Direction> = {
 };
 type FieldView = ReturnType<typeof import('../scenes/field-view').mountFieldView>;
 
-export function FieldPanel({ field, inventory, disabled, move, useItem, rest, shop, debug, exit }: {
+export function FieldPanel({ field, inventory, disabled, move, useItem, rest, shop, guild, dungeon, dungeonDebug, debug, exit }: {
   field: FieldState; inventory: Record<string, number>; disabled: boolean;
   move: (direction: Direction) => void;
   useItem: (id: 'return-stone' | 'holy-water') => void;
   rest: () => void;
   shop: () => void;
+  guild: () => void;
+  dungeon: () => void;
+  dungeonDebug: () => void;
   debug: () => void;
   exit: () => void;
 }) {
@@ -30,6 +34,7 @@ export function FieldPanel({ field, inventory, disabled, move, useItem, rest, sh
   const latest = useRef({ field, overview, move, stopped: disabled || menu || overview });
   latest.current = { field, overview, move, stopped: disabled || menu || overview };
   const area = areaAt(field.position);
+  const atEntrance = field.position.x === dungeonMap.entrance.x && field.position.y === dungeonMap.entrance.y;
 
   useEffect(() => {
     let alive = true;
@@ -117,7 +122,12 @@ export function FieldPanel({ field, inventory, disabled, move, useItem, rest, sh
         <button onClick={() => { stop(); setOverview(!overview); }}>{overview ? '地図を閉じる' : '全体地図'}</button>
         {overview && <span>訪問済み {field.explored.length} タイル</span>}
         {area === 'base' && <button disabled={disabled} onClick={rest}>拠点で全快</button>}
-        {area === 'town' && <button disabled={disabled} onClick={shop}>店・宿屋</button>}
+        {area === 'town' && <>
+          <button disabled={disabled} onClick={shop}>店・宿屋</button>
+          <button disabled={disabled} onClick={guild}>ギルド</button>
+        </>}
+        {atEntrance && <button disabled={disabled} onClick={dungeon}>遺跡へ入る</button>}
+        <button onClick={dungeonDebug}>遺跡・クエストデバッグ</button>
         <button onClick={debug}>戦闘デバッグ</button>
         {menu && <>
           <button disabled={disabled || !(inventory['holy-water'] ?? 0)} onClick={() => useItem('holy-water')}>

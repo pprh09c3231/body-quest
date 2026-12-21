@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { fieldMap, tiles } from '../field/world';
+import { dungeonMap } from '../field/dungeon';
 import type { Position } from '../field/terrain';
 
 const cell = 16;
@@ -31,6 +32,7 @@ export function mountFieldView(parent: HTMLElement, initial: Position, showMap: 
       const labelStyle = { fontSize: '9px', color: '#fff3ca', backgroundColor: '#202a31', padding: { x: 3, y: 1 } };
       this.add.text(fieldMap.start.x * cell - 2, (fieldMap.start.y - 1) * cell + 2, '拠点', labelStyle);
       this.add.text(fieldMap.town.x * cell - 2, (fieldMap.town.y - 1) * cell + 2, '街', labelStyle);
+      this.add.text(dungeonMap.entrance.x * cell - 2, (dungeonMap.entrance.y - 1) * cell + 2, '遺跡', labelStyle);
       const hero = this.add.graphics();
       const camera = this.cameras.main;
       camera.setBounds(0, 0, width, height);

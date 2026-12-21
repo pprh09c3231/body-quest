@@ -175,3 +175,13 @@ button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
 .field-pad [data-direction="left"] { grid-area: 2 / 1; }
 .field-pad [data-direction="down"] { grid-area: 2 / 2; }
 .field-pad [data-direction="right"] { grid-area: 2 / 3; }
+
+.dungeon-panel { display: grid; gap: .5rem; }
+.dungeon-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr); gap: .65rem; align-items: start; }
+.dungeon-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 1px; max-width: 25rem; }
+.dungeon-tile { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; background: #465044; color: #fff2c9; font-size: clamp(.45rem, 1.4vw, .75rem); }
+.dungeon-tile.wall { background: #253044; }
+.dungeon-tile.hero { color: #ffd77b; background: #5b5037; }
+.dungeon-side, .quest-entry { display: grid; align-content: start; gap: .4rem; }
+.quest-entry { padding: .5rem; border: 1px solid #485561; border-radius: .4rem; }
+.quest-entry h3 { margin: 0; }

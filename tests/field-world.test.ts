@@ -59,7 +59,7 @@ it('saves encounter position and combat together and consumes field items atomic
     const old = await repo.initialize();
     const { field: omitted, ...v6 } = old;
     const migrated = await repo.restoreBackup(JSON.stringify({ ...v6, schemaVersion: 6, tp: 9, gold: 321 }));
-    expect(migrated).toMatchObject({ schemaVersion: 7, tp: 9, gold: 321, field: { position: fieldMap.start } });
+    expect(migrated).toMatchObject({ schemaVersion: 8, tp: 9, gold: 321, field: { position: fieldMap.start } });
     const field: FieldState = at(5, 6, 42);
     field.encounter.road = { remaining: 1 };
     await repo.save((current) => ({
