@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { version } from '../../package.json';
 import { initialBalances } from '../core/initial-state';
 import { openSaveRepository, type SaveRepository } from '../save/repository';
 import { parseBackup, type SaveData } from '../save/schema';
@@ -108,14 +109,14 @@ export function App() {
   const { tp, gold } = save ?? initialBalances;
 
   if (!landscape) return <main className="rotate">
-    <h1>BodyQuest</h1>
+    <h1 className="app-title">BodyQuest <span className="app-version">v{version}</span></h1>
     <p>端末を横向きにしてください。</p>
   </main>;
 
   return <main className="shell">
     {reward && <div key={reward.id} className="tp-reward" aria-hidden="true">{reward.label}</div>}
     <header className="masthead">
-      <h1>BodyQuest</h1>
+      <h1 className="app-title">BodyQuest <span className="app-version">v{version}</span></h1>
       <dl className="balances">
         <div><dt>TP</dt><dd>{tp.toLocaleString('ja-JP')}</dd></div>
         <div><dt>G</dt><dd>{gold.toLocaleString('ja-JP')}</dd></div>
