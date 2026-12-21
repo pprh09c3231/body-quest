@@ -4,6 +4,7 @@ import { openSaveRepository, type SaveRepository } from '../save/repository';
 import { parseBackup, type SaveData } from '../save/schema';
 import { Training, useTrainingDate } from './Training';
 import { SphereBoard } from './SphereBoard';
+import { BattlePanel } from './BattlePanel';
 
 const sections = ['運動', '冒険', '育成', '記録'] as const;
 type Section = typeof sections[number];
@@ -71,6 +72,7 @@ export function App() {
         if (cancelled) return;
         setRepository(opened);
         setSave(current);
+        if (current.battle) setSection((section) => section ?? '冒険');
         setMessage('セーブを読み込みました。');
       } catch {
         opened?.close();
@@ -145,7 +147,25 @@ export function App() {
         return cost ? `育成データを保存しました。−${cost} TP` : '育成データを保存しました。';
       })}
     /> : <button onClick={() => setSection(undefined)}>ホームへ</button>)}
-    {section !== '運動' && section !== '育成' && <div className="body">
+    {section === '冒険' && <BattlePanel
+      battle={save?.battle ?? null}
+      busy={busy || !repository}
+      exit={() => setSection(undefined)}
+      begin={() => void run(async (repo) => {
+        setSave(await repo.beginBattle());
+        return '戦闘を保存しました。';
+      })}
+      actInSave={(battle, command) => void run(async (repo) => {
+        setSave(await repo.battleAction(battle.id, battle.revision, command));
+        return '戦闘を保存しました。';
+      })}
+      finish={(battle) => void run(async (repo) => {
+        setSave(await repo.closeBattle(battle.id));
+        setSection(undefined);
+        return '戦闘結果を保存しました。';
+      })}
+    />}
+    {section !== '運動' && section !== '育成' && section !== '冒険' && <div className="body">
       <Preview />
       <section className="panel" aria-label="ホームメニュー">
         {section ? <>
@@ -158,7 +178,7 @@ export function App() {
       </section>
     </div>}
     <section className="storage" aria-label="セーブとバックアップ">
-      {section !== '育成' && <div className="actions">
+      {section !== '育成' && section !== '冒険' && <div className="actions">
         <button disabled={!repository || busy} onClick={() => void run(async (repo) => {
           setSave(await repo.save((current) => ({ ...current, savedAt: new Date().toISOString() })));
           return 'セーブしました。';

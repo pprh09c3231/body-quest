@@ -1,0 +1,17 @@
+[
+  {
+    "id": "practice-slime",
+    "name": "練習スライム（仮）",
+    "stats": {
+      "hp": 60,
+      "mp": 0,
+      "atk": 18,
+      "def": 5,
+      "int": 0,
+      "spd": 8,
+      "hit": 95,
+      "crt": 5
+    },
+    "gold": 20
+  }
+]

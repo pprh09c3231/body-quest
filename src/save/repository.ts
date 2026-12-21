@@ -1,6 +1,8 @@
 import { openDB, type DBSchema } from 'idb';
 import { completeExercise, today } from '../training/training';
 import { applyGrowth, type Action } from '../sphere/board';
+import { act, startBattle, type Command } from '../battle/battle';
+import { settleBattle } from '../battle/save';
 import { createInitialSave, parseBackup, validateSave, type SaveData } from './schema';
 
 const slot = 'latest';
@@ -67,11 +69,35 @@ export async function openSaveRepository(name = 'bodyquest') {
       });
     },
     grow(action: Action, cost: number) {
-      return write((current) => ({
-        ...current,
-        ...applyGrowth(current.growth, current.tp, action, cost),
-        savedAt: new Date().toISOString(),
-      }));
+      return write((current) => {
+        if (current.battle) throw new Error('育成する前に戦闘を終了してください。');
+        return {
+          ...current,
+          ...applyGrowth(current.growth, current.tp, action, cost),
+          savedAt: new Date().toISOString(),
+        };
+      });
+    },
+    beginBattle(id = crypto.randomUUID(), seed = Math.floor(Math.random() * 4294967296)) {
+      return write((current) => {
+        if (current.battle) throw new Error('すでに戦闘があります。');
+        return { ...current, battle: startBattle(current.growth, id, seed), savedAt: new Date().toISOString() };
+      });
+    },
+    battleAction(id: string, revision: number, command: Command) {
+      return write((current) => {
+        if (current.battle?.id !== id || current.battle.revision !== revision) {
+          throw new Error('戦闘状態が更新されています。開き直して確認してください。');
+        }
+        const battle = act(current.battle, command);
+        return { ...current, ...settleBattle(battle, current.growth, current.gold), battle, savedAt: new Date().toISOString() };
+      });
+    },
+    closeBattle(id: string) {
+      return write((current) => {
+        if (current.battle?.id !== id || current.battle.result === 'ongoing') throw new Error('終了した戦闘がありません。');
+        return { ...current, battle: null, savedAt: new Date().toISOString() };
+      });
     },
     async load() {
       const history = await db.get(store, slot);
