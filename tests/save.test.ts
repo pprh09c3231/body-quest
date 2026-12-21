@@ -20,7 +20,7 @@ describe('latest save', () => {
   it('initializes one save with the specified balances', async () => {
     expect(await repository.load()).toBeUndefined();
     const initial = await repository.initialize();
-    expect(initial).toMatchObject({ schemaVersion: 6, tp: 0, gold: 500 });
+    expect(initial).toMatchObject({ schemaVersion: 7, tp: 0, gold: 500 });
     expect(await repository.initialize()).toEqual(initial);
     expect(await repository.recovery()).toEqual([]);
   });
@@ -74,7 +74,7 @@ describe('latest save', () => {
     const initial = await repository.initialize();
     for (const backup of [
       '{',
-      JSON.stringify({ ...initial, schemaVersion: 7 }),
+      JSON.stringify({ ...initial, schemaVersion: 8 }),
       JSON.stringify({ ...initial, gold: -1 }),
       JSON.stringify({ ...initial, savedAt: 'yesterday' }),
     ]) {
@@ -87,7 +87,7 @@ describe('latest save', () => {
   it('preserves an existing save with a future version', async () => {
     const initial = await repository.initialize();
     const db = await openDB(name);
-    const future = { current: { ...initial, schemaVersion: 7 }, recovery: [] };
+    const future = { current: { ...initial, schemaVersion: 8 }, recovery: [] };
     await db.put('saves', future, 'latest');
     await expect(repository.initialize()).rejects.toThrow('バージョン');
     await expect(repository.restoreBackup(JSON.stringify(initial))).rejects.toThrow('バージョン');

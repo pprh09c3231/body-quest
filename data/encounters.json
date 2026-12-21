@@ -1,0 +1,37 @@
+{
+  "road": {
+    "min": 15,
+    "average": 40,
+    "max": 65
+  },
+  "grass": {
+    "min": 8,
+    "average": 25,
+    "max": 42
+  },
+  "forest": {
+    "min": 5,
+    "average": 15,
+    "max": 25
+  },
+  "sand": {
+    "min": 8,
+    "average": 25,
+    "max": 42
+  },
+  "snow": {
+    "min": 8,
+    "average": 25,
+    "max": 42
+  },
+  "swamp": {
+    "min": 5,
+    "average": 15,
+    "max": 25
+  },
+  "dungeon": {
+    "min": 5,
+    "average": 20,
+    "max": 35
+  }
+}

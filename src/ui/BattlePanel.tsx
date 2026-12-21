@@ -199,10 +199,11 @@ function Fight({ battle, busy, debug, stock, dispatch, close, setup }: {
   </>;
 }
 
-export function BattlePanel({ battle, history, itemStock, busy, begin, actInSave, finish, exit }: {
+export function BattlePanel({ battle, history, itemStock, debugOnly = false, busy, begin, actInSave, finish, exit }: {
   battle: Battle | null;
   history: readonly BattleRecord[];
   itemStock: Record<string, number>;
+  debugOnly?: boolean;
   busy: boolean;
   begin: () => void;
   actInSave: (battle: Battle, command: Command) => void;
@@ -255,10 +256,10 @@ export function BattlePanel({ battle, history, itemStock, busy, begin, actInSave
         else finish(visible);
       }} />
       : <>
-        <div className="battle-heading"><h2>冒険</h2><button onClick={exit}>ホームへ</button></div>
-        <button disabled={busy} onClick={() => { setResume(true); if (!battle) begin(); }}>
+        <div className="battle-heading"><h2>{debugOnly ? '戦闘デバッグ' : '冒険'}</h2><button onClick={exit}>{debugOnly ? 'フィールドへ' : 'ホームへ'}</button></div>
+        {!debugOnly && <button disabled={busy} onClick={() => { setResume(true); if (!battle) begin(); }}>
           {battle ? '戦闘を再開' : '基本戦闘を始める'}
-        </button>
+        </button>}
         <fieldset>
           <legend>デバッグ戦闘</legend>
           <p>練習用データで実行します。セーブや報酬は変わりません。</p>

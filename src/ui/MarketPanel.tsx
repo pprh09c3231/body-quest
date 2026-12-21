@@ -13,8 +13,8 @@ function sandbox(): Market {
   return { growth, inventory: createInventory(growth), gold: 10000 };
 }
 
-export function MarketPanel({ real, busy, save, exit }: {
-  real: Market; busy: boolean; save: (action: MarketAction) => void; exit: () => void;
+export function MarketPanel({ real, area, busy, save, exit, exitLabel }: {
+  real: Market; area: 'base' | 'town' | 'field'; exitLabel: string; busy: boolean; save: (action: MarketAction) => void; exit: () => void;
 }) {
   const [debug, setDebug] = useState<Market>();
   const [mode, setMode] = useState<'equip' | 'shop' | 'buyback'>('equip');
@@ -32,6 +32,7 @@ export function MarketPanel({ real, busy, save, exit }: {
   const [dropCount, setDropCount] = useState(20);
   const [message, setMessage] = useState('');
   const market = debug ?? real;
+  const inShop = Boolean(debug) || area === 'town';
   const gear = market.inventory.loadouts[memberId] ?? {};
   const stats = totalStats(market, memberId);
   const stock = category === 'sphere' ? market.growth.inventory : market.inventory[category];
@@ -75,7 +76,7 @@ export function MarketPanel({ real, busy, save, exit }: {
 
   const sorted = [...tables[category].keys()].filter((id) => {
     const entry = product(category, id);
-    return (stock[id] || entry.buy !== null) && entry.name.toLowerCase().includes(filter.trim().toLowerCase())
+    return (stock[id] || (inShop && entry.buy !== null)) && entry.name.toLowerCase().includes(filter.trim().toLowerCase())
       && (!onlyFavorites || category !== 'equipment' || market.inventory.favorites.includes(id));
   }).sort((a, b) => {
     const first = product(category, a);
@@ -100,7 +101,7 @@ export function MarketPanel({ real, busy, save, exit }: {
   return <section className="market-panel" aria-label="装備・店">
     <div className="battle-heading">
       <h2>{debug ? 'デバッグ装備・店' : '装備・店'}</h2>
-      <button onClick={exit}>ホームへ</button>
+      <button onClick={exit}>{exitLabel}</button>
     </div>
     <div className="actions">
       <button onClick={() => {
@@ -122,10 +123,10 @@ export function MarketPanel({ real, busy, save, exit }: {
     </fieldset>}
     <nav className="actions" aria-label="装備と取引">
       <button aria-pressed={mode === 'equip'} onClick={() => setMode('equip')}>装備</button>
-      <button aria-pressed={mode === 'shop'} onClick={() => setMode('shop')}>所持品・店</button>
-      <button aria-pressed={mode === 'buyback'} onClick={() => setMode('buyback')}>買い戻し</button>
-      <button disabled={busy && !debug} onClick={() => send({ kind: 'rest' }, '拠点で全員を全快させますか？')}>拠点で全快</button>
-      <button disabled={busy && !debug} onClick={() => send({ kind: 'rest', inn: true }, '50 G で宿屋に泊まりますか？')}>宿屋（50 G）</button>
+      <button aria-pressed={mode === 'shop'} onClick={() => setMode('shop')}>{inShop ? '所持品・店' : '所持品'}</button>
+      <button disabled={!inShop} aria-pressed={mode === 'buyback'} onClick={() => setMode('buyback')}>買い戻し</button>
+      <button disabled={(!debug && area !== 'base') || (busy && !debug)} onClick={() => send({ kind: 'rest' }, '拠点で全員を全快させますか？')}>拠点で全快</button>
+      <button disabled={!inShop || (busy && !debug)} onClick={() => send({ kind: 'rest', inn: true }, '50 G で宿屋に泊まりますか？')}>宿屋（50 G）</button>
     </nav>
     {mode === 'equip' && <>
       <div className="actions">
@@ -156,6 +157,7 @@ export function MarketPanel({ real, busy, save, exit }: {
       }).join('・')}</p>
     </>}
     {mode === 'shop' && <>
+      {!inShop && <p>購入・売却は街の店で利用できます。</p>}
       <div className="actions">
         <label>種類 <select value={category} onChange={(event) => { setCategory(event.currentTarget.value as Category); setItemId(''); }}>
           {Object.entries(categories).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -173,9 +175,9 @@ export function MarketPanel({ real, busy, save, exit }: {
           {sorted.map((id) => <option value={id} key={id}>{product(category, id).name}（所持{stock[id] ?? 0}）</option>)}
         </select></label>
         <label>数量 <input type="number" min="1" value={quantity} onChange={(event) => setQuantity(Number(event.currentTarget.value))} /></label>
-        <button disabled={!selected || price?.buy == null || (busy && !debug)}
+        <button disabled={!inShop || !selected || price?.buy == null || (busy && !debug)}
           onClick={() => selected && send({ kind: 'buy', category, id: selected, quantity })}>購入（{price?.buy ?? '非売'}{price?.buy != null ? ' G/個' : ''}）</button>
-        <button disabled={!selected || price?.sell == null || (busy && !debug)}
+        <button disabled={!inShop || !selected || price?.sell == null || (busy && !debug)}
           onClick={() => selected && send({ kind: 'sell', category, id: selected, quantity }, '選択した品を売却しますか？')}>売却（{price?.sell ?? '不可'}{price?.sell != null ? ' G/個' : ''}）</button>
       </div>
       {category === 'equipment' && selected && <>
@@ -185,7 +187,7 @@ export function MarketPanel({ real, busy, save, exit }: {
           <button disabled={!stock[selected]} onClick={() => send({ kind: 'favorite', id: selected })}>{market.inventory.favorites.includes(selected) ? 'お気に入り解除' : 'お気に入り'}</button>
           <label><input type="checkbox" checked={marked.includes(selected)} disabled={!stock[selected]}
             onChange={(event) => setMarked(event.currentTarget.checked ? [...marked, selected] : marked.filter((id) => id !== selected))} />一括売却に追加</label>
-          <button disabled={!marked.length || (busy && !debug)} onClick={() =>
+          <button disabled={!inShop || !marked.length || (busy && !debug)} onClick={() =>
             send({ kind: 'bulkSell', ids: marked }, '選択した装備の未装備分をまとめて売却しますか？')}>一括売却（{marked.length}種）</button>
         </div>
       </>}
@@ -196,7 +198,8 @@ export function MarketPanel({ real, busy, save, exit }: {
         <button disabled={!stock[selected] || (busy && !debug)} onClick={() => send({ kind: 'use', id: selected, memberId })}>道具を使う</button>
       </>}
     </>}
-    {mode === 'buyback' && (market.inventory.buyback.length ? <ul>
+    {mode === 'buyback' && !inShop && <p>買い戻しは街の店で利用できます。</p>}
+    {mode === 'buyback' && inShop && (market.inventory.buyback.length ? <ul>
       {market.inventory.buyback.map((entry, index) => <li key={entry.serial}>
         {product(entry.category, entry.id).name} ×{entry.quantity}　
         <button disabled={busy && !debug} onClick={() => send({ kind: 'buyback', index, expected: entry })}>買い戻す（{entry.quantity * entry.unitPrice} G）</button>

@@ -125,7 +125,7 @@ it('migrates v2 workout history and publishes a TP debit only once under competi
   const another = await openSaveRepository(dbName);
   try {
     const initial = await repo.initialize();
-    expect(initial).toMatchObject({ schemaVersion: 6, tp: 12.25, training });
+    expect(initial).toMatchObject({ schemaVersion: 7, tp: 12.25, training });
     const target = edges.find(([a]) => a === starts[attacker])![1];
     const action: Action = { kind: 'move', memberId: attacker, nodeId: target };
     const results = await Promise.allSettled([repo.grow(action, 1), another.grow(action, 1)]);

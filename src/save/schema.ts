@@ -2,11 +2,12 @@ import { goldLimit, initialBalances } from '../core/initial-state';
 import { validateHistory, type Completion } from '../training/training';
 import { createGrowth, validateGrowth, type Growth } from '../sphere/board';
 import type { Battle } from '../battle/battle';
+import { createField, validateField, type FieldState } from '../field/world';
 import { createInventory, reconcileVitals, validateInventory, type Inventory } from '../inventory/store';
 import { readBattleHistory, readIdentified, validateBattle, type BattleRecord } from '../battle/save';
 
 export interface SaveData {
-  schemaVersion: 6;
+  schemaVersion: 7;
   tp: number;
   gold: number;
   savedAt: string;
@@ -16,12 +17,13 @@ export interface SaveData {
   identifiedEnemies: string[];
   battleHistory: BattleRecord[];
   inventory: Inventory;
+  field: FieldState;
 }
 
 export function createInitialSave(): SaveData {
   const growth = createGrowth();
-  return { schemaVersion: 6, ...initialBalances, savedAt: new Date().toISOString(), training: [], growth,
-    battle: null, identifiedEnemies: [], battleHistory: [], inventory: createInventory(growth) };
+  return { schemaVersion: 7, ...initialBalances, savedAt: new Date().toISOString(), training: [], growth,
+    battle: null, identifiedEnemies: [], battleHistory: [], inventory: createInventory(growth), field: createField() };
 }
 
 function isBalance(value: unknown, limit: number): value is number {
@@ -33,10 +35,10 @@ export function validateSave(value: unknown): SaveData {
     throw new Error('セーブ形式が正しくありません。');
   }
   const { schemaVersion } = value;
-  if (schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6) {
+  if (schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6 && schemaVersion !== 7) {
     throw new Error('このセーブのバージョンには対応していません。');
   }
-  const { tp, gold, savedAt, training, growth, battle, identifiedEnemies, battleHistory, inventory } = value as Record<string, unknown>;
+  const { tp, gold, savedAt, training, growth, battle, identifiedEnemies, battleHistory, inventory, field } = value as Record<string, unknown>;
   if (!isBalance(tp, Number.MAX_SAFE_INTEGER) || !isBalance(gold, goldLimit) || !Number.isInteger(gold)
     || typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))
     || new Date(savedAt).toISOString() !== savedAt) {
@@ -45,11 +47,17 @@ export function validateSave(value: unknown): SaveData {
   const validatedGrowth = schemaVersion >= 3 ? validateGrowth(growth, schemaVersion >= 6) : createGrowth();
   const validatedInventory = schemaVersion >= 6 ? validateInventory(inventory, validatedGrowth) : createInventory(validatedGrowth);
   reconcileVitals({ growth: validatedGrowth, inventory: validatedInventory });
+  const validatedBattle = schemaVersion >= 4 ? validateBattle(battle, validatedGrowth, validatedInventory) : null;
+  const validatedField = schemaVersion >= 7 ? validateField(field) : createField();
+  if (validatedField.battleId && validatedField.battleId !== validatedBattle?.id) {
+    throw new Error('フィールドと戦闘の記録が一致しません。');
+  }
   return {
-    schemaVersion: 6, tp, gold, savedAt,
+    schemaVersion: 7, tp, gold, savedAt,
     training: schemaVersion === 1 ? [] : validateHistory(training),
     growth: validatedGrowth,
-    battle: schemaVersion >= 4 ? validateBattle(battle, validatedGrowth, validatedInventory) : null,
+    battle: validatedBattle,
+    field: validatedField,
     identifiedEnemies: readIdentified(identifiedEnemies),
     battleHistory: readBattleHistory(battleHistory),
     inventory: validatedInventory,

@@ -6,6 +6,8 @@ import { parseBackup, type SaveData } from '../save/schema';
 import { Training, useTrainingDate } from './Training';
 import { SphereBoard } from './SphereBoard';
 import { BattlePanel } from './BattlePanel';
+import { FieldPanel } from './FieldPanel';
+import { areaAt } from '../field/world';
 const MarketPanel = lazy(() => import('./MarketPanel').then(({ MarketPanel }) => ({ default: MarketPanel })));
 
 const sections = ['運動', '冒険', '育成', '装備・店', '記録'] as const;
@@ -51,6 +53,9 @@ export function App() {
   const [reward, setReward] = useState<{ id: number; label: string }>();
   const [message, setMessage] = useState('セーブを読み込んでいます。');
   const fileInput = useRef<HTMLInputElement>(null);
+  const running = useRef(false);
+  const [showBattleLab, setShowBattleLab] = useState(false);
+  const [shopFromField, setShopFromField] = useState(false);
 
   useEffect(() => {
     const media = matchMedia('(orientation: landscape)');
@@ -87,14 +92,17 @@ export function App() {
     };
   }, []);
 
-  async function run(operation: (repo: SaveRepository) => Promise<string>) {
-    if (!repository || busy) return;
+  async function run(operation: (repo: SaveRepository) => Promise<string | null>) {
+    if (!repository || running.current) return;
+    running.current = true;
     setBusy(true);
     try {
-      setMessage(await operation(repository));
+      const notice = await operation(repository);
+      if (notice !== null) setMessage(notice);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'セーブ操作に失敗しました。');
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -149,12 +157,38 @@ export function App() {
         return cost ? `育成データを保存しました。−${cost} TP` : '育成データを保存しました。';
       })}
     /> : <button onClick={() => setSection(undefined)}>ホームへ</button>)}
-    {section === '冒険' && <BattlePanel
+    {section === '冒険' && save && !save.battle && !showBattleLab && <FieldPanel
+      field={save.field}
+      inventory={save.inventory.item}
+      disabled={busy || !repository}
+      exit={() => setSection(undefined)}
+      debug={() => setShowBattleLab(true)}
+      move={(direction) => void run(async (repo) => {
+        const next = await repo.fieldStep(direction);
+        setSave(next);
+        if (next.battle) return 'モンスターが現れました。';
+        return save.field.holySteps === 1 && next.field.holySteps === 0 ? '聖水の効果が切れました。' : null;
+      })}
+      useItem={(id) => void run(async (repo) => {
+        setSave(await repo.useFieldItem(id));
+        return id === 'return-stone' ? '拠点に戻りました。' : '聖水を使いました。あと200歩、遭遇を抑えます。';
+      })}
+      rest={() => void run(async (repo) => {
+        setSave(await repo.market({ kind: 'rest' }));
+        return '全員が全快しました。';
+      })}
+      shop={() => { setShopFromField(true); setSection('装備・店'); }}
+    />}
+    {section === '冒険' && (save?.battle || showBattleLab) && <BattlePanel
+      debugOnly={showBattleLab && !save?.battle}
       battle={save?.battle ?? null}
       history={save?.battleHistory ?? []}
       itemStock={save?.inventory.item ?? {}}
       busy={busy || !repository}
-      exit={() => setSection(undefined)}
+      exit={() => {
+        if (showBattleLab) setShowBattleLab(false);
+        else setSection(undefined);
+      }}
       begin={() => void run(async (repo) => {
         setSave(await repo.beginBattle());
         return '戦闘を保存しました。';
@@ -165,14 +199,19 @@ export function App() {
       })}
       finish={(battle) => void run(async (repo) => {
         setSave(await repo.closeBattle(battle.id));
-        setSection(undefined);
+        setShowBattleLab(false);
         return '戦闘結果を保存しました。';
       })}
     />}
     {section === '装備・店' && save && <Suspense fallback={<p role="status">装備・店を読み込んでいます。</p>}><MarketPanel
       real={{ growth: save.growth, inventory: save.inventory, gold: save.gold }}
+      area={areaAt(save.field.position)}
+      exitLabel={shopFromField ? 'フィールドへ' : 'ホームへ'}
       busy={busy || !repository}
-      exit={() => setSection(undefined)}
+      exit={() => {
+        setSection(shopFromField ? '冒険' : undefined);
+        setShopFromField(false);
+      }}
       save={(action) => void run(async (repo) => {
         setSave(await repo.market(action));
         return '装備・所持品を保存しました。';
@@ -186,7 +225,11 @@ export function App() {
           <p>この画面は未実装です。</p>
           <button onClick={() => setSection(undefined)}>ホームへ</button>
         </> : <nav aria-label="ホーム">
-          {sections.map((entry) => <button key={entry} onClick={() => setSection(entry)}>{entry}</button>)}
+          {sections.map((entry) => <button key={entry} onClick={() => {
+            setShowBattleLab(false);
+            setShopFromField(false);
+            setSection(entry);
+          }}>{entry}</button>)}
         </nav>}
       </section>
     </div>}

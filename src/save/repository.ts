@@ -4,6 +4,8 @@ import { applyGrowth, type Action } from '../sphere/board';
 import { act, draw, startBattle, type Command } from '../battle/battle';
 import { applyMarket, grantPracticeDrops, type MarketAction } from '../inventory/store';
 import { settleBattle } from '../battle/save';
+import { areaAt, returnToBase, stepField } from '../field/world';
+import type { Direction } from '../field/terrain';
 import { createInitialSave, parseBackup, validateSave, type SaveData } from './schema';
 
 const slot = 'latest';
@@ -29,7 +31,8 @@ export async function openSaveRepository(name = 'bodyquest') {
     },
   });
 
-  async function write(update: (current: SaveData) => unknown, initializeOnly = false) {
+  async function write(update: (current: SaveData) => unknown, initializeOnly = false,
+    checkpoint: (before: SaveData, after: SaveData) => boolean = () => true) {
     const tx = db.transaction(store, 'readwrite');
     try {
       const history = await tx.store.get(slot);
@@ -38,8 +41,14 @@ export async function openSaveRepository(name = 'bodyquest') {
         await tx.done;
         return current;
       }
-      const next = validateSave(update(current));
-      const recovery = history ? [history.current, ...history.recovery].slice(0, recoveryLimit) : [];
+      const changed = update(current);
+      if (history && changed === current) {
+        await tx.done;
+        return current;
+      }
+      const next = validateSave(changed);
+      const recovery = !history ? [] : checkpoint(current, next)
+        ? [history.current, ...history.recovery].slice(0, recoveryLimit) : history.recovery;
       await tx.store.put({ current: next, recovery }, slot);
       await tx.done;
       return next;
@@ -82,8 +91,43 @@ export async function openSaveRepository(name = 'bodyquest') {
     market(action: MarketAction) {
       return write((current) => {
         if (current.battle) throw new Error('戦闘を終了してから操作してください。');
+        const area = areaAt(current.field.position);
+        if (['buy', 'sell', 'bulkSell', 'buyback'].includes(action.kind) && area !== 'town') {
+          throw new Error('売買は街の店で利用できます。');
+        }
+        if (action.kind === 'rest' && area !== (action.inn ? 'town' : 'base')) {
+          throw new Error(action.inn ? '宿屋は街にあります。' : '無料の全快は拠点で利用できます。');
+        }
         const market = applyMarket({ inventory: current.inventory, growth: current.growth, gold: current.gold }, action);
         return { ...current, ...market, savedAt: new Date().toISOString() };
+      });
+    },
+    fieldStep(direction: Direction, now = Date.now()) {
+      return write((current) => {
+        if (current.battle) throw new Error('戦闘中は移動できません。');
+        const result = stepField(current.field, direction);
+        if (result.field === current.field) return current;
+        const field = result.field;
+        if (now - field.checkpointAt >= 5000 || areaAt(current.field.position) !== areaAt(field.position) || result.encounter) {
+          field.checkpointAt = now;
+        }
+        const battle = result.encounter
+          ? { ...startBattle(current.growth, crypto.randomUUID(), result.seed!, 'standard', undefined, current.inventory),
+            identified: current.identifiedEnemies }
+          : null;
+        field.battleId = battle?.id ?? null;
+        return { ...current, field, battle, savedAt: new Date(now).toISOString() };
+      }, false, (before, after) => before.field.checkpointAt !== after.field.checkpointAt || after.battle !== null);
+    },
+    useFieldItem(id: 'return-stone' | 'holy-water') {
+      return write((current) => {
+        if (current.battle) throw new Error('戦闘中に使えない道具です。');
+        const count = current.inventory.item[id] ?? 0;
+        if (count < 1) throw new Error('道具を持っていません。');
+        if (id === 'return-stone' && areaAt(current.field.position) === 'base') throw new Error('すでに拠点にいます。');
+        const inventory = { ...current.inventory, item: { ...current.inventory.item, [id]: count - 1 } };
+        const field = id === 'return-stone' ? returnToBase(current.field) : { ...current.field, holySteps: 200 };
+        return { ...current, field, inventory, savedAt: new Date().toISOString() };
       });
     },
     beginBattle(id = crypto.randomUUID(), seed = Math.floor(Math.random() * 4294967296)) {
@@ -115,14 +159,15 @@ export async function openSaveRepository(name = 'bodyquest') {
           { id: battle.id, outcome: battle.result, round: battle.round, log: battle.log },
           ...current.battleHistory,
         ].slice(0, 30);
-        return { ...current, ...settled, inventory, battle, battleHistory,
+        const field = battle.result === 'defeat' && current.field.battleId ? returnToBase(current.field) : current.field;
+        return { ...current, ...settled, inventory, field, battle, battleHistory,
           identifiedEnemies: battle.identified ?? current.identifiedEnemies, savedAt: new Date().toISOString() };
       });
     },
     closeBattle(id: string) {
       return write((current) => {
         if (current.battle?.id !== id || current.battle.result === 'ongoing') throw new Error('終了した戦闘がありません。');
-        return { ...current, battle: null, savedAt: new Date().toISOString() };
+        return { ...current, battle: null, field: { ...current.field, battleId: null }, savedAt: new Date().toISOString() };
       });
     },
     async load() {

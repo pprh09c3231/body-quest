@@ -164,3 +164,14 @@ button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
 .app-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .45rem; }
 .rotate .app-title { justify-content: center; }
 .app-version { color: #c0ceca; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.field-panel { display: grid; gap: .45rem; }
+.field-canvas { height: clamp(8rem, 40dvh, 19rem); background: #192831; border: 1px solid #485561; border-radius: .4rem; }
+.field-canvas canvas { image-rendering: pixelated; }
+.field-footer { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.field-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: .2rem; }
+.field-pad button { padding: 0; touch-action: none; user-select: none; }
+.field-pad [data-direction="up"] { grid-area: 1 / 2; }
+.field-pad [data-direction="left"] { grid-area: 2 / 1; }
+.field-pad [data-direction="down"] { grid-area: 2 / 2; }
+.field-pad [data-direction="right"] { grid-area: 2 / 3; }
