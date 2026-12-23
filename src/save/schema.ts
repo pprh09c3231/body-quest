@@ -9,7 +9,7 @@ import { createInventory, reconcileVitals, validateInventory, type Inventory } f
 import { readBattleHistory, readIdentified, validateBattle, type BattleRecord } from '../battle/save';
 
 export interface SaveData {
-  schemaVersion: 8;
+  schemaVersion: 9;
   tp: number;
   gold: number;
   savedAt: string;
@@ -25,7 +25,7 @@ export interface SaveData {
 
 export function createInitialSave(): SaveData {
   const growth = createGrowth();
-  return { schemaVersion: 8, ...initialBalances, savedAt: new Date().toISOString(), training: [], growth,
+  return { schemaVersion: 9, ...initialBalances, savedAt: new Date().toISOString(), training: [], growth,
     battle: null, identifiedEnemies: [], battleHistory: [], inventory: createInventory(growth), field: createField(), dungeon: newDungeon() };
 }
 
@@ -38,7 +38,7 @@ export function validateSave(value: unknown): SaveData {
     throw new Error('セーブ形式が正しくありません。');
   }
   const { schemaVersion } = value;
-  if (schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6 && schemaVersion !== 7 && schemaVersion !== 8) {
+  if (schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6 && schemaVersion !== 7 && schemaVersion !== 8 && schemaVersion !== 9) {
     throw new Error('このセーブのバージョンには対応していません。');
   }
   const { tp, gold, savedAt, training, growth, battle, identifiedEnemies, battleHistory, inventory, field, dungeon } = value as Record<string, unknown>;
@@ -60,7 +60,7 @@ export function validateSave(value: unknown): SaveData {
     || Boolean(validatedBattle.boss) !== (validatedDungeon.fight.kind === 'boss')))
     || (validatedBattle?.boss && !validatedDungeon.fight)) throw new Error('遺跡と戦闘の記録が一致しません。');
   return {
-    schemaVersion: 8, tp, gold, savedAt,
+    schemaVersion: 9, tp, gold, savedAt,
     training: schemaVersion === 1 ? [] : validateHistory(training),
     growth: validatedGrowth,
     battle: validatedBattle,

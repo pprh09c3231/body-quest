@@ -9,6 +9,8 @@ import { BattlePanel } from './BattlePanel';
 import { FieldPanel } from './FieldPanel';
 import { areaAt } from '../field/world';
 import type { DungeonAction } from '../field/dungeon';
+import { downloadBackup, markBackupExport } from '../save/backup-download';
+const RecordsPanel = lazy(() => import('./RecordsPanel').then((module) => ({ default: module.RecordsPanel })));
 const DungeonPanel = lazy(() => import('./DungeonPanel').then((module) => ({ default: module.DungeonPanel })));
 const GuildPanel = lazy(() => import('./DungeonPanel').then((module) => ({ default: module.GuildPanel })));
 const DungeonLab = lazy(() => import('./DungeonPanel').then((module) => ({ default: module.DungeonLab })));
@@ -37,15 +39,6 @@ function Preview() {
     <div className="canvas" ref={parent} aria-hidden="true" />
     <figcaption>描画プレビュー（仮素材）</figcaption>
   </figure>;
-}
-
-function downloadBackup(text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'bodyquest-backup.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function App() {
@@ -237,31 +230,40 @@ export function App() {
         return '装備・所持品を保存しました。';
       })}
     /></Suspense>}
-    {section !== '運動' && section !== '育成' && section !== '冒険' && section !== '装備・店' && <div className="body">
+    {section === '記録' && save && <Suspense fallback={<p>記録を読み込んでいます。</p>}><RecordsPanel
+      save={save} date={date} busy={busy || !repository} exit={() => setSection(undefined)}
+      exportReal={() => void run(async (repo) => {
+        downloadBackup(await repo.exportBackup());
+        markBackupExport();
+        return 'バックアップを出力しました。';
+      })}
+      restoreReal={(text) => void run(async (repo) => {
+        setSave(await repo.restoreBackup(text));
+        return 'バックアップを復元しました。';
+      })}
+    /></Suspense>}
+    {!section && <div className="body">
       <Preview />
       <section className="panel" aria-label="ホームメニュー">
-        {section ? <>
-          <h2>{section}</h2>
-          <p>この画面は未実装です。</p>
-          <button onClick={() => setSection(undefined)}>ホームへ</button>
-        </> : <nav aria-label="ホーム">
+        <nav aria-label="ホーム">
           {sections.map((entry) => <button key={entry} onClick={() => {
             setShowBattleLab(false);
             setDungeonPage(undefined);
             setShopFromField(false);
             setSection(entry);
           }}>{entry}</button>)}
-        </nav>}
+        </nav>
       </section>
     </div>}
     <section className="storage" aria-label="セーブとバックアップ">
-      {section !== '育成' && section !== '冒険' && <div className="actions">
+      {section !== '育成' && section !== '冒険' && section !== '記録' && <div className="actions">
         <button disabled={!repository || busy} onClick={() => void run(async (repo) => {
           setSave(await repo.save((current) => ({ ...current, savedAt: new Date().toISOString() })));
           return 'セーブしました。';
         })}>保存</button>
         <button disabled={!repository || busy} onClick={() => void run(async (repo) => {
           downloadBackup(await repo.exportBackup());
+          markBackupExport();
           return 'バックアップを出力しました。';
         })}>JSON 出力</button>
         <button disabled={!repository || busy} onClick={() => fileInput.current?.click()}>JSON 復元</button>

@@ -185,3 +185,12 @@ button:focus-visible { outline: 2px solid #ffe39a; outline-offset: 2px; }
 .dungeon-side, .quest-entry { display: grid; align-content: start; gap: .4rem; }
 .quest-entry { padding: .5rem; border: 1px solid #485561; border-radius: .4rem; }
 .quest-entry h3 { margin: 0; }
+
+.records-panel { display: grid; gap: .55rem; }
+.records-panel button[aria-pressed="true"] { border-color: #ffe39a; }
+.training-chart { height: 4.5rem; display: grid; align-items: end; grid-template-columns: repeat(28, minmax(0, 1fr)); gap: 2px; }
+.training-chart span { background: #a8d0af; border-radius: .15rem .15rem 0 0; }
+.record-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .2rem; }
+.record-calendar > span { display: grid; background: #24323c; padding: .2rem; font-size: .74rem; }
+.record-calendar > .complete { background: #34574a; }
+.records-panel pre { white-space: pre-wrap; }

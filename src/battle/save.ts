@@ -4,6 +4,7 @@ import { battleEnemy, currentFighter, equipmentSnapshot, type Battle, type Fight
 import { learnedSkills, skillRules, type Effect } from './advanced';
 import { totalStats, type Inventory } from '../inventory/store';
 import { creditGold } from '../inventory/economy';
+import { readMetrics, type Metrics } from './metrics';
 
 function invalid(): never {
   throw new Error('戦闘データが正しくありません。');
@@ -70,7 +71,9 @@ export function validateBattle(value: unknown, growth: Growth, inventory?: Inven
   const enemies = group(raw.enemies, [battleEnemy(boss)]);
   const ids = new Set([...allies, ...enemies].map((unit) => unit.id));
   if (order.some((unit) => typeof unit !== 'string' || !ids.has(unit))) return invalid();
+  const metrics = readMetrics(raw.metrics, allies.map(({ id }) => id));
   const battle: Battle = {
+    ...(metrics ? { metrics } : {}),
     id, order, result, log, allies, enemies, ...(boss ? { boss: true } : {}), ...(geared ? { geared: true } : {}),
     round: integer(raw.round, 1), turn: integer(raw.turn, 0, order.length - 1),
     revision: integer(raw.revision), rng: integer(raw.rng, 0, 0xffffffff),
@@ -89,17 +92,19 @@ export function readIdentified(value: unknown): string[] {
   return value;
 }
 
-export interface BattleRecord { id: string; outcome: 'victory' | 'defeat' | 'escaped'; round: number; log: string[] }
+export interface BattleRecord { id: string; outcome: 'victory' | 'defeat' | 'escaped'; round: number; log: string[]; enemyId?: string; metrics?: Record<string, Metrics> }
 export function readBattleHistory(value: unknown): BattleRecord[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 30) return invalid();
   const ids = new Set<string>();
   return value.map((entry) => {
-    const { id, outcome, round, log } = record(entry);
+    const { id, outcome, round, log, enemyId, metrics } = record(entry);
     if (typeof id !== 'string' || ids.has(id) || (outcome !== 'victory' && outcome !== 'defeat' && outcome !== 'escaped')
       || !Array.isArray(log) || log.length > 12 || log.some((line) => typeof line !== 'string' || line.length > 150)) return invalid();
     ids.add(id);
-    return { id, outcome, round: integer(round, 1), log };
+    if (enemyId !== undefined && enemyId !== battleEnemy().id && enemyId !== battleEnemy(true).id) return invalid();
+    const collection = readMetrics(metrics, characterTypes.map(({ id }) => id));
+    return { id, outcome, round: integer(round, 1), log, ...(enemyId ? { enemyId } : {}), ...(collection ? { metrics: collection } : {}) };
   });
 }
 

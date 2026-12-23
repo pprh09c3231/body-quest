@@ -8,6 +8,7 @@ import { equipment, equipmentEffects, type Gear, type GearEffects } from '../inv
 import { totalStats, type Inventory } from '../inventory/store';
 import { useBattleItem } from '../inventory/battle-item';
 import { dungeonBoss } from '../field/dungeon';
+import { measure, type Metrics } from './metrics';
 import { orderRound } from './turn-order';
 
 export const opponent = monsters[0]!;
@@ -60,6 +61,7 @@ export interface Battle {
   geared?: boolean;
   spentItem?: string;
   boss?: boolean;
+  metrics?: Record<string, Metrics>;
 }
 export type Command = { kind: 'attack' | 'heavy-strike' | 'heal'; target: string }
   | { kind: 'guard' | 'defense-up' | 'escape' | 'enemy' }
@@ -191,7 +193,10 @@ export function act(source: Battle, command: Command): Battle {
     }
   } else if (command.kind === 'defense-up' || (command.kind === 'skill' && command.id === 'defense-up')) {
     if (!canUseSkill(actor, 'defense-up')) throw new Error('防御強化を使えません。');
-    actor.mp -= skillCost(actor, 'defense-up');
+    const spent = skillCost(actor, 'defense-up');
+    actor.mp -= spent;
+    measure(battle, actor, 'spentMp', spent);
+    measure(battle, actor, 'effects');
     actor.defenseTurns = 3;
     note(battle, `${actor.name}の防御力が上がった。`);
   } else if (command.kind === 'item') {

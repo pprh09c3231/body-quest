@@ -3,6 +3,7 @@ import catalog from '../../data/skills.json';
 import { getNode, type Growth } from '../sphere/board';
 import type { Stats } from '../sphere/stats';
 import type { Battle, Fighter } from './battle';
+import { measure } from './metrics';
 import { damage, hitChance, criticalChance } from './mechanics';
 import { elementMultiplier, type Element } from './elements';
 
@@ -36,6 +37,7 @@ export function prepareLabEffect(battle: Battle, unitId: string, effectId: strin
   return next;
 }
 
+export const defaultDebuffResistance = 40;
 const resistanceSkills: Record<string, string> = {
   seal: 'attacker-skill-20', freeze: 'tank-skill-20', burn: 'fighter-skill-20',
   silence: 'mage-skill-24', paralysis: 'healer-skill-20', confusion: 'supporter-skill-20',
@@ -162,7 +164,7 @@ function applyEffect(battle: Battle, actor: Fighter, target: Fighter, effect: Ef
   }
   const adverse = status(id) || (isStat(id) && amount < 0) || id === 'taunt';
   if (adverse) {
-    const resistance = status(id) ? (id === 'poison' ? target.gearEffects?.poisonResistance ?? 0 : has(target, resistanceSkills[id] ?? '') ? 50 : 0) : 40;
+    const resistance = status(id) ? (id === 'poison' ? target.gearEffects?.poisonResistance ?? 0 : has(target, resistanceSkills[id] ?? '') ? 50 : 0) : defaultDebuffResistance;
     const bonus = status(id) && has(actor, 'supporter-skill-19') ? 10 : 0;
     if (draw() * 100 >= between((effect.chance ?? 100) + bonus, 0, 100) * (1 - resistance / 100)) {
       note(`${target.name}：RESIST`);
@@ -174,6 +176,7 @@ function applyEffect(battle: Battle, actor: Fighter, target: Fighter, effect: Ef
     + (effect.duration && adverse && has(actor, 'supporter-skill-18') ? 1 : 0);
   if (id === 'taunt') remove(target, id);
   store(target, { id, amount, duration, ...(['cover', 'taunt'].includes(id) ? { source: actor.id } : {}) });
+  measure(battle, actor, 'effects');
   note(`${target.name}：${ailments[id]?.label ?? id}`);
 }
 
@@ -193,6 +196,7 @@ function redirect(battle: Battle, attacker: Fighter, original: Fighter, area: bo
   const cover = find(target, 'cover')?.source;
   const covering = alive(friendly(battle, target)).find((unit) => unit !== target && !find(unit, 'freeze')
     && !find(unit, 'paralysis') && (find(unit, 'allCover') || (!area && unit.id === cover)));
+  if (covering) measure(battle, covering, 'covered');
   return covering ?? target;
 }
 
@@ -203,6 +207,7 @@ function modifiers(unit: Fighter, ids: string[]) {
 function strike(battle: Battle, actor: Fighter, original: Fighter, skill: Skill, draw: Draw, note: Note, area: boolean,
   charges: boolean, followUp = false) {
   const target = redirect(battle, actor, original, area);
+
   const from = effectiveStats(actor);
   const to = effectiveStats(target);
   const accuracy = hitChance(from, to);
@@ -210,6 +215,7 @@ function strike(battle: Battle, actor: Fighter, original: Fighter, skill: Skill,
   if (!hit) { note(`${actor.name} → ${target.name}：MISS`); return { hit: false, target }; }
   if (find(target, 'wall')) {
     remove(target, 'wall');
+    measure(battle, target, 'blocks');
     note(`${target.name}：BLOCK`);
     return { hit: true, target, blocked: true };
   }
@@ -234,7 +240,10 @@ function strike(battle: Battle, actor: Fighter, original: Fighter, skill: Skill,
     criticalMultiplier: has(actor, 'attacker-skill-19') ? 1.7 : 1,
     pierce: skill.pierce,
   });
+  const hpBefore = target.hp;
   hurt(target, amount, note);
+  measure(battle, actor, 'dealt', hpBefore - target.hp);
+  measure(battle, target, 'received', hpBefore - target.hp);
   const affinity = elementMultiplier(element, target.armorElement ?? target.element ?? 'none');
   note(`${actor.name} → ${target.name}：${amount} ダメージ${critical ? '（会心）' : ''}${affinity === 1 ? '' : affinity > 1 ? ' WEAK' : ' RESIST'}`);
   if (battle.id === 'debug') note(`計算：命中 ${accuracy.toFixed(2)}%、属性 ×${affinity}、補正 ×${(fury * increases * reduction).toFixed(2)}`);
@@ -293,7 +302,9 @@ export function useSkill(battle: Battle, actor: Fighter, id: string, targetId: s
   }
   if (id === 'all-rounder-skill-01' && battle.identified?.includes(targets[0]!.id)) throw new Error('鑑定済みです。');
   if (skill.free) note(actor.name + '：' + (skillCatalog.get(id)?.name ?? id));
-  actor.mp -= skillCost(actor, id);
+  const spent = skillCost(actor, id);
+  actor.mp -= spent;
+  measure(battle, actor, 'spentMp', spent);
   if (skill.once) actor.used = [...(actor.used ?? []), id];
   if (skill.power !== undefined) executeAttack(battle, actor, targets, skill, draw, note);
   for (const target of targets) {
@@ -303,7 +314,9 @@ export function useSkill(battle: Battle, actor: Fighter, id: string, targetId: s
       if (skill.healType === 'revive') store(target, { id: 'revived', amount: 1, duration: 0 });
       const amount = skill.healType ? Math.max(skill.healType === 'revive' ? 1 : 0, Math.floor(target.stats.hp * skill.heal))
         : effectiveStats(actor).int * 1.5 * skill.heal * modifier;
-      note(`${target.name}のHPが ${restore(target, 'hp', amount)} 回復した。`);
+      const healed = restore(target, 'hp', amount);
+      measure(battle, actor, 'healed', healed);
+      note(`${target.name}のHPが ${healed} 回復した。`);
     }
     if (skill.clean) purge(target, skill.clean);
     if (skill.power === undefined) for (const effect of skill.effect ?? []) applyEffect(battle, actor, target, effect, draw, note, transfer);
@@ -325,7 +338,9 @@ export function roundEnd(battle: Battle, note: Note) {
   for (const [id, rate] of [['poison', .05], ['burn', .03]] as const) {
     for (const unit of alive(units)) if (find(unit, id)) {
       const amount = Math.floor(unit.stats.hp * rate);
+      const hpBefore = unit.hp;
       hurt(unit, amount, note);
+      measure(battle, unit, 'received', hpBefore - unit.hp);
       note(`${unit.name}：${ailments[id]!.label} ${amount} ダメージ`);
     }
   }

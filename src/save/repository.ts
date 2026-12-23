@@ -187,7 +187,7 @@ export async function openSaveRepository(name = 'bodyquest') {
         if (battle.result === 'defeat' && current.dungeon.fight) leaveAfterDefeat(adventure);
         else if (battle.result === 'defeat' && current.field.battleId) adventure.field = returnToBase(current.field);
         const battleHistory = battle.result === 'ongoing' ? current.battleHistory : [
-          { id: battle.id, outcome: battle.result, round: battle.round, log: battle.log },
+          { id: battle.id, outcome: battle.result, round: battle.round, log: battle.log, enemyId: battle.enemies[0]!.id, metrics: battle.metrics },
           ...current.battleHistory,
         ].slice(0, 30);
         return { ...current, ...adventure, battle, battleHistory,
